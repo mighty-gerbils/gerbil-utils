@@ -5,12 +5,14 @@
 (export #t)
 
 (import
-  :gerbil/gambit
-  :std/parser/ll1
-  :std/srfi/141
-  :std/misc/number
-  :std/assert :std/format :std/misc/number :std/srfi/19 :std/sugar
+  (only-in :std/text/parser/ll1 ll1-uint) ;; was :std/parser/ll1
+  (only-in :std/number/misc integer-part ceiling-align increment!) ;; was :std/misc/number
+  :std/assert :std/format
+  ./srfi/19 ;; was :std/srfi/19, vendored into clan for v0.19
   ./base)
+;; NB: floor-quotient (was :std/srfi/141) and while (was :std/sugar) are in the v0.19 prelude.
+;; NB: date->string / string->date templates (~Y-~m-~d ...) are SRFI-19, not :std/format strings.
+;; TODO: port to v0.19's native :std/time (TC39 Temporal port) instead of the vendored SRFI-19.
 
 ;; We deal with several time representations:
 ;;
@@ -549,6 +551,9 @@
                    sleep: (sleep_ sleep)
                    current-timestamp: (current-timestamp current-tai-timestamp)
                    on-beat-skip: (on-beat-skip void))
+  ;; NB: v0.19's ceiling-align only accepts exact integers, so round a real period (e.g. 52.5ms) to an
+  ;; exact number of nanoseconds.
+  (set! period-in-nanoseconds (exact (round period-in-nanoseconds)))
   (let ((target-timestamp (ceiling-align (current-timestamp) period-in-nanoseconds)))
     (while #t
       (thunk)
@@ -564,11 +569,14 @@
   (def end-timestamp (current-tai-timestamp))
   (values (- end-timestamp start-timestamp) result))
 
+(def (call-with-timing-printed desc thunk)
+  (printf ">>>> %s\n" desc)
+  (let-values (((t r) (call-with-timing thunk)))
+    (printf "<<<< %s at %d ns (%a s)\n" desc t (* t 1e-9))
+    r))
+
+;; NB: the printing is in a function: in v0.19, printf is a macro whose expansion in a client module
+;; would require that module to load :std/format's internals.
 (defrules with-timing ()
   ((_ () body ...) (with-timing '(timing: body ...) body ...))
-  ((_ desc body ...)
-   (let (d desc)
-     (printf ">>>> ~s\n" d)
-     (let-values (((t r) (call-with-timing (lambda () body ...))))
-       (printf "<<<< ~s at ~d ns (~a s)\n" d t (* t 1e-9))
-       r))))
+  ((_ desc body ...) (call-with-timing-printed desc (lambda () body ...))))

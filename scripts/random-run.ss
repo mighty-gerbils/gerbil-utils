@@ -7,10 +7,11 @@
 (import
   :std/cli/getopt
   :std/cli/multicall
-  :std/format :std/logger :std/iter
-  :std/misc/list :std/misc/process :std/srfi/1 :std/sugar
+  :std/format :std/iter
+  (only-in :std/list/list group-n-consecutive)
+  (only-in :std/misc/ports writeln) :std/misc/process
   :clan/base :clan/error :clan/list
-  :clan/filesystem :clan/ports :clan/random)
+  :clan/filesystem :clan/random)
 
 (define-entry-point (random-run . arguments)
   (help: "Run a command with arguments in random order"
@@ -23,7 +24,6 @@
      (option 'regex "-r" "--regex" default: ".*" help: "regexp when using file search")
      (flag 'echo? "-e" "--echo" help: "echo each command before and after running it?")
      (rest-arguments 'arguments help: "arguments, followed by -- then random arguments")))
-  (start-logger!)
   (try
    (let* ((opt (getopt-parse gopt arguments))
           (log (hash-get opt 'log))
@@ -38,7 +38,7 @@
           (rest (drop arguments (+ pos 1)))
           (arguments-to-randomize
            (if files?
-             (find-regexp-files rest regex)
+             (find-regexp-files regex rest)
              rest))
           (randomized-arguments (shuffle-list arguments-to-randomize))
           (do-it (λ (logger)
@@ -53,7 +53,7 @@
                        (when echo? (writeln command)))))))
      (if log
        (call-with-output-file [path: log create: 'maybe append: #t]
-         (λ (f) (do-it (λ (command) (fprintf f "~S~%" command)))))
+         (λ (f) (do-it (λ (command) (fprintf f "%s\n" command)))))
        (do-it void)))
    (catch (getopt-error? exn)
      (getopt-display-help exn "random-run" (current-error-port))

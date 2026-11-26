@@ -10,9 +10,8 @@
 ;;; XXX vyzo: kill/getpid are candidates for stdlib integration; perhaps std/os/process
 (export #t)
 
+;; NB: dropped unneeded :gerbil/gambit (gone in v0.19), :std/misc/process and :std/sugar imports.
 (import
-  :gerbil/gambit
-  :std/misc/process :std/sugar
   ./base)
 
 (begin-foreign

@@ -1,8 +1,8 @@
 (export exception-test)
 
 (import
-  :gerbil/gambit
-  :std/format :std/test :std/srfi/13
+  :std/format
+  :std/test
   ../exception)
 
 (def (inside0 x) (cons 0 (inside1 x)))
@@ -31,7 +31,7 @@
       (def exn-in-ctx (call-with-output-string (lambda (port) (display-exception-in-context exn cont port))))
       (def backtrace (call-with-output-string (lambda (port) (display-continuation-backtrace cont port))))
 
-      (eprintf "~%~%FOO FOO FOO FOO~%~s~%BAR BAR BAR BAR~%~s~%BAZ BAZ BAZ BAZ~%"
+      (eprintf "\n\nFOO FOO FOO FOO\n%s\nBAR BAR BAR BAR\n%s\nBAZ BAZ BAZ BAZ\n"
                exn-in-ctx backtrace)
       (check
        exn-in-ctx ?

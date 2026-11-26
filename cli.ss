@@ -1,7 +1,6 @@
 (export #t)
 
 (import
-  :std/srfi/13
   (only-in :std/cli/getopt flag)
   (only-in ./hash hash-removed)
   (only-in ./json read-file-json json<-port json<-string))
@@ -21,7 +20,8 @@
    (else (error "invalid input specifier" 'json<-cli-input cli-input))))
 
 (def getopt-spec/backtrace
-   [(flag 'backtrace "--backtrace"
+   [(flag 'backtrace #f "--backtrace"
           help: "enable backtraces for debugging purposes")])
 (def process-opts/backtrace
-  [(lambda (opt) '(dump-stack-trace? (hash-removed opt 'backtrace)))]) ;; Only in v0.19
+  ;; Sets the dump-stack-trace? parameter (v0.19 runtime) from the --backtrace flag.
+  [(lambda (opt) (dump-stack-trace? (hash-removed opt 'backtrace)))])

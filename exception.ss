@@ -6,12 +6,11 @@
   thunk-with-logged-exceptions)
 
 (import
-  (only-in :gerbil/gambit display-exception-in-context)
   (only-in :std/error Exception?)
-  (only-in :std/format fprintf)
-  (only-in :std/misc/repr repr)
-  (only-in :std/sugar try catch defrule)
+  :std/format ;; NB: (only-in :std/format fprintf) fails in v0.19, see README
+  (only-in ./repr repr) ;; was :std/misc/repr, vendored into clan for v0.19
   ./base)
+;; NB: display-exception-in-context, try, catch, defrule are in the v0.19 prelude.
 
 ;; String <- Any
 (def (string<-exception e)
@@ -39,7 +38,7 @@
 (def (call-with-logged-exceptions thunk port: (port (current-error-port)))
   (with-catch/cont
    (lambda (e k)
-     (fprintf port "In thread ~a:\n" (thread-name (current-thread)))
+     (fprintf port "In thread %a:\n" (thread-name (current-thread)))
      (display-exception-in-context e k port)
      (display-continuation-backtrace k port #t #t 20 20)
      (raise e))

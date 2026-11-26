@@ -4,12 +4,13 @@
 (export #t)
 
 (import
-  :gerbil/gambit
-  :std/srfi/141 :scheme/char :std/parser/base
-  :std/assert :std/error :std/misc/list :std/misc/number :std/misc/string
-  :std/parser/ll1
-  :std/srfi/13 :std/sugar
-  :std/io :std/text/basic-printers
+  :std/assert :std/format :std/io
+  (only-in :std/list/list for-each!)
+  :std/list/list-builder
+  (only-in :std/number/misc increment!)
+  (only-in :std/string/misc +crlf+ string-null?)
+  (only-in :std/text/parser/base raise-parse-error)
+  :std/text/parser/ll1
   ./base ./files)
 
 (def (ll1-srt-time-offset reader)
@@ -21,7 +22,7 @@
   ((ll1-char #\:) reader)
   (def seconds ((ll1-n-digits 2) reader))
   (unless (< seconds 60)
-    (raise-parse-error 'll1-srt-time-offset "bad minutes" #f))
+    (raise-parse-error 'll1-srt-time-offset "bad seconds" #f))
   ((ll1-char #\,) reader)
   (def milliseconds ((ll1-n-digits 3) reader))
   (+ milliseconds (* 1000 (+ seconds (* 60 (+ minutes (* 60 hours)))))))
@@ -32,16 +33,11 @@
   (defvalues (minutes+ seconds) (floor/ seconds+ 60))
   (defvalues (hours minutes) (floor/ minutes+ 60))
   (assert! (< hours 99))
-  (display-integer/fit hours 2 port)
-  (display #\: port)
-  (display-integer/fit minutes 2 port)
-  (display #\: port)
-  (display-integer/fit seconds 2 port)
-  (display #\, port)
-  (display-integer/fit milliseconds 3 port))
+  ;; All fields are non-negative and fit their width, so zero-padding is exact.
+  (fprintf port "%02d:%02d:%02d,%03d" hours minutes seconds milliseconds))
 
 (def (srt-time-offset<-string s)
-  (ll1/string ll1-srt-time-offset s))
+  (ll1 ll1-srt-time-offset s s 'srt-time-offset<-string))
 
 (def (string<-srt-time-offset o)
   (call-with-output-string [] (curry display-srt-time-offset o)))
@@ -62,16 +58,17 @@
     (with-list-builder (c)
       (let loop ()
         (let ((l (ll1-line reader)))
+          (ll1-eolf reader) ;; ll1-line does not consume the end of line
           (unless (string-null? l)
             (c l) (loop))))))
   [id start-offset end-offset . text])
 
 (def (parse-srt-port port)
-  (def reader (PeekableStringReader (open-buffered-string-reader port)))
-  ((ll1-char? (integer->char #xfeff)) reader) ;; Skip any leading UTF-8 BOM.
-  (with-list-builder (c)
-    (until (peekable-eof? reader)
-      (c (ll1-srt-entry reader)))))
+  (with-buffered-reader (reader port)
+    ((ll1-char? (integer->char #xfeff)) reader) ;; Skip any leading UTF-8 BOM.
+    (with-list-builder (c)
+      (until (begin (ll1-skip-space* reader) (peekable-eof? reader)) ;; tolerate trailing blank lines
+        (c (ll1-srt-entry reader))))))
 
 (def (renumber-srt srt)
   (def id 0)

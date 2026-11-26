@@ -1,7 +1,7 @@
 (export logger-test)
 
 (import
-  :std/sugar :std/test
+  :std/test
   ../json ../logger)
 
 (def logger-test

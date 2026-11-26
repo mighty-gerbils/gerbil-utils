@@ -14,6 +14,10 @@
 
 (import :std/iter)
 
+;; v0.18's remq is gone from the v0.19 prelude.
+;; TODO: entries are unique, so we could stop at the first match and share the tail.
+(def (remq x l) (remove (cut eq? x <>) l))
+
 ;; An [Assqof K V] is a [Listof [Cons K V]]
 ;; where the keys should be compared by `eq?`,
 ;; and there are no duplicate keys

@@ -1,20 +1,18 @@
+;; TODO: this module has no export form, so it exports nothing; add one if it is to be used as a library.
 (import
-  :std/net/request
-  :std/sugar
-  :std/misc/ports
-  :std/text/json
-  :clan/json
-  (only-in :std/net/httpd http-request-body))
+  (only-in :std/encoding/json json->u8vector u8vector->json)
+  (only-in :std/net/http/client http-post Request-content)
+  (only-in :clan/json clan-json-read-options))
 
 (def OPENAI-URL "https://api.openai.com/v1/responses")
 
-(def (bytes->json b) ;; Don't intern JSON keys, using strings
-  (parameterize ((read-json-key-as-symbol? #f)) (bytes->json-object b)))
+(def (bytes->json b) ;; Don't intern JSON keys, using strings; objects as hash-tables
+  (u8vector->json b clan-json-read-options))
 
-;; TODO: if there's no request-body, there may be a useful error message!
+;; TODO: check the Request status; on an HTTP error the body may hold a useful error message!
 (def (call-gpt prompt)
   (let* ((payload
-          (json-object->bytes
+          (json->u8vector
            (hash
             ("model" "gpt-5.2")
             ("input" prompt))))
@@ -24,8 +22,8 @@
          (req
           (http-post OPENAI-URL
                      headers: headers
-                     data: payload)))
-    (bytes->json (http-request-body req))))
+                     body: payload)))
+    (bytes->json (Request-content req))))
 
 (def (gpt-text response)
   ;; Pull out the generated text safely

@@ -1,9 +1,9 @@
 (export #t)
 (import
   (only-in :std/assert assert!)
-  (only-in :std/misc/bytes big uint->u8vector u8vector->uint
+  (only-in :std/vector/u8vector big uint->u8vector u8vector->uint
            u8vector-u16-set!)
-  (only-in :std/misc/number uint-length-in-u8))
+  (only-in :std/number/misc uint-length-in-u8))
 
 ;;(def (write-u8vector v p) (write-subu8vector v 0 (u8vector-length v) p))
 ;;(def (read-u8vector v p) (def l (u8vector-length v)) (read-subu8vector v 0 l p l))

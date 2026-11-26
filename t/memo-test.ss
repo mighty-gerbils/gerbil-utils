@@ -1,7 +1,7 @@
 (export memo-test)
 
 (import
-  :std/misc/number :std/test
+  :std/number/misc :std/test
   ../base ../memo)
 
 (def memo-test

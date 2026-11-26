@@ -8,24 +8,20 @@
 (export #t)
 
 (import
-  (only-in :gerbil/gambit random-source-randomize! default-random-source
-           random-source-state-ref random-source-state-set!)
   (only-in :gerbil/expander import-module)
   (only-in :std/cli/getopt rest-arguments)
   (only-in :std/cli/multicall define-entry-point set-default-entry-point!
            current-program define-multicall-main)
   (only-in :std/cli/print-exit silent-exit)
   (only-in :std/error Error? Error-message)
-  (only-in :std/format printf)
-  (only-in :std/iter for/collect in-range)
-  (only-in :std/misc/path subpath path-maybe-normalize path-enough path-simplify)
-  (only-in :std/misc/process)
-  (only-in :std/misc/repr repr)
-  (only-in :std/sort sort)
+  :std/format ;; NB: (only-in :std/format printf) fails in v0.19
+  :std/iter ;; NB: (only-in :std/iter for/collect in-range) fails in v0.19
+  (only-in :std/string/path subpath path-maybe-normalize path-enough path-simplify)
   (only-in :std/source this-source-file)
-  (only-in :std/sugar with-id)
-  (only-in :std/test run-tests! test-report-summary! test-result)
-  (only-in :std/text/hex hex-decode hex-encode)
+  (only-in :std/test/base TestHarness TestModule TestConfig test-run!
+           test-result-ok? notice-error VERBOSITY-MODULE)
+  (only-in :std/encoding/hex hex-decode hex-encode)
+  (only-in ./repr repr) ;; was :std/misc/repr, vendored into clan for v0.19
   ./base ./filesystem ./git-fu ./io
   ./path-config ./ports ./versioning)
 
@@ -45,7 +41,7 @@
 ;; Given a package directory, find all test files (with name ending in "-test.ss")
 ;; in all test directories (named "t") under it.
 (def (find-test-files pkgdir (regex "-test.ss$"))
-  (sort (find-regexp-files regex (find-test-directories pkgdir)) string<?))
+  (list-sort string<? (find-regexp-files regex (find-test-directories pkgdir))))
 
 ;; Given a test file, return the name
 (def (test-symbol module-name)
@@ -57,6 +53,21 @@
                (path-enough (path-strip-extension (path-simplify test-file)) pkgdir)))
   (import-module (make-symbol ":" module-name) #t #t)
   (eval (test-symbol module-name)))
+
+;; Given a test file, return a v0.19 :std/test TestModule running its test suite.
+;; An import failure becomes a module whose setup raises it, as in gxtest.
+;; TODO: also honor test-setup! and test-cleanup! exports, like gxtest does?
+(def (test-module<-file test-file pkgdir package-prefix)
+  (try
+   (TestModule test-file [(find-file-test test-file pkgdir package-prefix)] [] void void)
+   (catch (e)
+     (TestModule test-file [] [] (lambda () (raise e)) void))))
+
+;; Verbosity of the tests run by run-tests, as per std/test (see gxtest.md):
+;; from 0 (quiet) to 7 (chatty); defaults to 3 like gxtest, or $GERBIL_TEST_VERBOSITY.
+(def (test-verbosity)
+  (or (alet (v (getenv "GERBIL_TEST_VERBOSITY" #f)) (string->number v))
+      VERBOSITY-MODULE))
 
 ;; TODO: this was in std/make. Define and export it somewhere in std.
 (def (read-package-prefix pkgdir)
@@ -77,12 +88,18 @@
                 regex: (regex "-test.ss$")
                 test-files: (test-files (find-test-files pkgdir regex)))
   (def package-prefix (read-package-prefix pkgdir))
-  (def tests (map (cut find-file-test <> pkgdir package-prefix) test-files))
   (cond
-   ((null? tests) (displayln "No tests found"))
-   (else (apply run-tests! tests)
-         (test-report-summary!)
-         (eqv? 'OK (test-result)))))
+   ((null? test-files) (displayln "No tests found"))
+   (else
+    (def modules (map (cut test-module<-file <> pkgdir package-prefix) test-files))
+    (def config (TestConfig verbosity: (test-verbosity) capture-output?: #f))
+    (def result (test-run! (TestHarness (object->string test-files) config modules)))
+    (def ok? (test-result-ok? result))
+    (if ok?
+      (displayln 'OK)
+      (notice-error `(HARNESS ,test-files) result))
+    (force-output)
+    ok?)))
 
 (def (%set-test-environment! script-path)
   (set-current-ports-encoding-standard-unix!)
@@ -99,9 +116,8 @@
   ((ctx)
    (begin
      (def here (this-source-file ctx))
-     (with-id ctx (main)
-       (define-multicall-main ctx)
-       (%set-test-environment! here)))))
+     (define-multicall-main ctx)
+     (%set-test-environment! here))))
 
 (define-entry-point (test . files)
   (help: "Run specific tests"
@@ -144,7 +160,7 @@
   (help: "Check that this git checkout is up-to-date with its target branch"
    getopt: [])
   (def up-to-date? (git-up-to-date-with-branch?))
-  (printf "Checkout~a up-to-date with branch ~a\n" (if up-to-date? "" " not") (git-origin-branch))
+  (printf "Checkout%a up-to-date with branch %a\n" (if up-to-date? "" " not") (git-origin-branch))
   (silent-exit up-to-date?))
 
 (def (error-with-message? message)

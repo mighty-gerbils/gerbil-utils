@@ -3,20 +3,12 @@
 (export #t)
 
 (import
-  :gerbil/gambit
   :std/format
-  :std/iter
-  :std/misc/list
-  :std/misc/path
-  :std/misc/ports
-  :std/misc/process
-  :std/misc/string
-  :std/net/request
-  :std/pregexp
-  :std/sort
-  :std/source
-  :std/srfi/1
-  :std/sugar
+  (only-in :std/list/list append-map when/list)
+  (only-in :std/misc/ports read-all-as-lines)
+  (only-in :std/misc/process run-process run-process/batch)
+  (only-in :std/net/http/client http-get Request-content)
+  (only-in :std/text/pregexp pregexp-match)
   ./base ./filesystem ./io ./list
   ./path-config ./ports ./rpm-versioning ./syntax)
 
@@ -51,29 +43,31 @@
 (def (normalize-git-url url)
   (cond
    ((pregexp-match "^https://(?:[-_.0-9A-Za-z]+(?:[:][-_.0-9A-Za-z]+)?@)?([-_.0-9A-Za-z]+)/(.*?)(?:[.]git/?)?$" url) =>
-    (match <> ([_ host path] (format "https://~a/~a" host path))))
+    (match <> ([_ host path] (format "https://%a/%a" host path))))
    ((pregexp-match "^ssh://(?:[-_.0-9A-Za-z]+(?:[:][-_.0-9A-Za-z]+)?@)?([-_.0-9A-Za-z]+)/(.*?)(?:[.]git/?)?$" url) =>
-    (match <> ([_ host path] (format "https://~a/~a" host path))))
+    (match <> ([_ host path] (format "https://%a/%a" host path))))
    ((pregexp-match "^(?:[-_.0-9A-Za-z]+(?:[:][-_.0-9A-Za-z]+)?@)?([-_.0-9A-Za-z]+):(.*?)(?:[.]git/?)?$" url) =>
-    (match <> ([_ host path] (format "https://~a/~a" host path))))
+    (match <> ([_ host path] (format "https://%a/%a" host path))))
    (else (error "Not a recognized git url" url))))
 
 (def (git-repo-url repo)
   (if (string-index repo #\:) repo
-      (run-process ["git" "config" "--get" (format "remote.~a.url" repo)] coprocess: read-line)))
+      (run-process ["git" "config" "--get" (format "remote.%a.url" repo)] coprocess: read-line)))
 
 (def (number-of-commits-from-gitlab repo from to)
   (def gitlab-url (!> repo git-repo-url normalize-git-url))
-  (def url (format "~a/-/compare/~a...~a" gitlab-url from to))
+  (def url (format "%a/-/compare/%a...%a" gitlab-url from to))
   (with-catch false
    (cut call-with-input-u8vector
-    (request-content (http-get url))
+    (Request-content (http-get url))
     (lambda (port)
       (let/cc return
-        (for ((line (in-input-lines port)))
-          (match (pregexp-match "^Commits [(]([0-9]+)[)]$" line)
-            ([_ s] (close-port port) (return (string->number s)))
-            (#f (void))))
+        (let loop ()
+          (def line (read-line port))
+          (unless (eof-object? line)
+            (match (pregexp-match "^Commits [(]([0-9]+)[)]$" line)
+              ([_ s] (close-port port) (return (string->number s)))
+              (#f (loop)))))
         #f)))))
 
 (def (git-commit-hash . args)
@@ -126,7 +120,7 @@
            (commits
             (and tag (number-of-commits-from-gitlab (git-origin-repo) tag commit-hash)))))
     (if commits
-      (format "~a-~d-g~a" tag commits (substring commit-hash 0 7)))
+      (format "%a-%d-g%a" tag commits (substring commit-hash 0 7)))
     local-description))
 
 (def (git-commit-date . args)
@@ -159,16 +153,25 @@
       path: (path_ #f)
       deps: (deps '()))
   (def path (or path_ "version.ss"))
+  ;; If git or the repository is unavailable or broken (e.g. a .git file pointing to a
+  ;; worktree that isn't there), git-describe errors out: treat that as no git version.
   (def git-version
     (and (file-exists? (path-expand ".git" (or repo ".")))
-         (git-describe)))
+         (with-catch false git-describe)))
   (def git-date
     (and git-version (git-commit-date)))
+  (def (version-text<- version comment)
+    (format "%a\n%s ;; %a\n"
+            `(import :clan/versioning ,@(map (cut format ":%a/version" <>) deps))
+            `(register-software ,name ,version) comment))
   (def version-text
-    (and git-date
-         (format "~a\n~s ;; ~a\n"
-                 `(import :clan/versioning ,@(map (cut format ":~a/version" <>) deps))
-                 `(register-software ,name ,git-version) git-date)))
+    (cond
+     (git-date (version-text<- git-version git-date))
+     ;; No git version available: keep any existing version file;
+     ;; else write a placeholder so that modules importing it still build.
+     ;; TODO: maybe let the user specify a fallback version, e.g. in gerbil.pkg?
+     ((file-exists? path) #f)
+     (else (version-text<- "unknown" "no git version available"))))
   (def previous-version-text
     (and version-text ;; no need to compute it if no current version to replace it with
          (file-exists? path)

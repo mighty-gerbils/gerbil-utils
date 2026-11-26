@@ -4,7 +4,8 @@
 (export #t)
 
 (import
-  :std/srfi/13 :std/stxutil :std/text/char-set
+  (only-in :std/string/misc string-every)
+  (only-in :std/text/parser/char-set char-ascii-alphanumeric?)
   ./base)
 
 (def (easy-shell-character? x)

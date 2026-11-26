@@ -7,13 +7,8 @@
         try-tcp-connect
         tcp-connect/retry)
 
-(import :gerbil/gambit
-        :std/error
-        (only-in :scheme/base u8-ready?)
-        :std/format :std/pregexp :std/sugar
-        :clan/base
-        (only-in :clan/concurrency retry/function)
-        :clan/timestamp)
+(import :std/error
+        (only-in :clan/concurrency retry/function))
 
 ;; --------------------------------------------------------
 
@@ -22,8 +17,13 @@
 ;; tcp-connection-ready? : Tcp-Client-Port -> Bool
 (def (tcp-connection-ready? port)
   (and (tcp-client-port? port)
+       ;; u8-ready? is only called to surface a failed connection (e.g. refused) as an os-exception;
+       ;; its result is #f on a live connection on which the peer hasn't sent anything yet,
+       ;; which is still a ready connection.
+       ;; TODO: find a more direct way to query the connection status of a Gambit tcp-client port.
        (try (##wait-output-port port)
             (u8-ready? port)
+            #t
          (catch (os-exception:tcp-client-port? e) #f))))
 
 ;; A Tcp-Listener is a (tcp-listener Tcp-Server-Port)

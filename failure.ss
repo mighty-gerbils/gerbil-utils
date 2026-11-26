@@ -5,7 +5,6 @@
 
 (import
   :std/error
-  :std/sugar
   ./source
   ./option)
 

@@ -26,16 +26,15 @@
 ;; collection or hierarchy of packages, wherein the developers will address any namespace conflict.
 ;;
 (import
-  (only-in :std/srfi/141 floor/)
-  (only-in :std/misc/path subpath)
-  (only-in :std/sugar ignore-errors)
+  (only-in :std/string/path subpath)
+  (only-in :std/error ignore-errors)
   (only-in ./path-config source-path))
 
 (export #t)
 
 ;; : String <- String String
 (def (find-source-file package test-path)
-  (def (try p) (ignore-errors (and (file-exists? p) p)))
+  (def (try p) (ignore-errors => #f (and (file-exists? p) p))) ;; v0.19 ignore-errors defaults to #!void
   (or (try (source-path test-path))
       (try (subpath (or (getenv "GERBIL_PATH" #f) (path-expand "~/.gerbil"))
                     "pkg" package test-path))

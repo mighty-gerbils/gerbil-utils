@@ -1,7 +1,7 @@
 (export random-test)
 
 (import
-  :std/format :std/sugar :std/test
+  :std/format :std/test
   ../random)
 
 (def random-test

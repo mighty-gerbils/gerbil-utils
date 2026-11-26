@@ -14,14 +14,14 @@
         symdict=?)
 
 (import :std/iter
-        :std/misc/rbtree)
+        :std/struct/rbtree)
 
 ;; Functional Dictionaries mapping Symbol keys to values
 
 ;; A [Symdictof V] is an [Rbtreeof Symbol V]
 
 ;; empty-symdict : [Symdictof V]
-(def empty-symdict (make-rbtree symbol-hash-cmp))
+(def empty-symdict (make-RBTree symbol-hash-cmp))
 
 ;; symdict-empty? : [Symdictof V] -> Bool
 (def symdict-empty? rbtree-empty?)
@@ -49,7 +49,7 @@
 
 ;; symdict-has-key? : [Symdictof V] Symbol -> Bool
 (def (symdict-has-key? d k)
-  (unless (rbtree? d) (error "symdict-has-key?: expected a symdict as 1st argument"))
+  (unless (RBTree? d) (error "symdict-has-key?: expected a symdict as 1st argument"))
   (unless (symbol? k) (error "symdict-has-key?: expected a symbol as 2nd argument"))
   (not (eq? notfound (rbtree-ref d k notfound))))
 

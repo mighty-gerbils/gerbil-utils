@@ -1,7 +1,7 @@
 (export timestamp-test)
 
 (import
-  :std/misc/number :std/test
+  :std/number/misc :std/test
   ../base ../timestamp)
 
 (def timestamp-test

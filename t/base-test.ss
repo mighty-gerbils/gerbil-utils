@@ -1,7 +1,7 @@
 (export base-test)
 
 (import
-  :std/sugar
+  :std/error
   :std/test
   ../base)
 
@@ -25,7 +25,9 @@
     (test-case "test ignore-errors"
       (check-equal? (ignore-errors (+ 1 1)) 2)
       (check-equal? (ignore-errors #f) #f)
-      (check-equal? (ignore-errors (error "foo")) #f))
+      ;; v0.19 :std/error ignore-errors yields #!void on error (was #f); `=> v` picks the value.
+      (check-equal? (ignore-errors (error "foo")) (void))
+      (check-equal? (ignore-errors => #f (error "foo")) #f))
 
     (test-case "test shift!"
       (let ((a 1) (b 2) (c 3) (d 4))

@@ -8,13 +8,11 @@
 (export #t)
 
 (import
-  :gerbil/gambit
   :std/assert :std/format :std/iter
-  :std/misc/list :std/misc/number :std/misc/ports
-  :std/parser/ll1
-  :std/pregexp :std/srfi/13 :std/sugar
-  :std/text/basic-printers
-  ./base ./random)
+  :std/list/list-builder
+  (only-in :std/text/parser/ll1 ll1 ll1-uint)
+  (only-in :std/text/pregexp pregexp-match)
+  ./base)
 
 (def diceware-file (getenv "DICEWARE_FILE" #f))
 
@@ -33,19 +31,22 @@
 ;; return the index for an entry in a diceware dictionary.
 ;; : Integer <- String
 (def (diceware-index<-string string)
-  (ll1/string (cut ll1-uint <> 6)
-              (string-map (cut char+ <> -1) string)))
+  (ll1 (cut ll1-uint <> 6)
+       (string-map (cut char+ <> -1) string)))
 
 ;; Given an index in a diceware dictionary and the number of dice for the dictionary,
 ;; return the index for the entry as a string of dice numbers from 1 to 6.
 ;; : String <- Integer Integer
 (def (string<-diceware-index index n-dice)
-  ;; (assert! (< -1 index (expt 6 n-dice)))
-  (!> index
-      (cut + <> (expt 6 n-dice)) ;; add a 1 in front to ensure leading 0s
-      (cut display-integer/base <> 6 #f) ;; convert to base 6
-      (cut string-drop <> 1) ;; drop the 1 in front from two steps ago
-      (cut string-map (cut char+ <> +1) <>))) ;; add 1 to each digit
+  (assert! (< -1 index (expt 6 n-dice)))
+  ;; Fill base-6 digits from the right, each digit d written as the die face d+1.
+  ;; (Gambit's number->string only supports bases 2, 8, 10 and 16.)
+  (let ((s (make-string n-dice #\1)))
+    (let loop ((i (- n-dice 1)) (n index))
+      (if (negative? i) s
+          (let-values (((q r) (floor/ n 6)))
+            (string-set! s i (integer->char (+ r (char->integer #\1))))
+            (loop (- i 1) q))))))
 
 ;; Robustly read a diceware file as input
 ;; 1- the list of words is sorted asciibetically
@@ -73,25 +74,28 @@
     (assert! (= (string-length index) n-dice))
     (unless (= i (diceware-index<-string index)) (error "foo" i index word))
     (assert! (= i (diceware-index<-string index)))
-    (assert! (string< previous-word word))
+    (assert! (string<? previous-word word))
     (vector-set! v i word))
    (loop j word)))
 
 (def (dump-diceware-file path-and-settings words)
-  (let ((n-dice (integer-part (/ (log (vector-length words)) (log 6)))))
+  ;; round, not truncate: the float log ratio can land just below the exact integer.
+  (let ((n-dice (exact (round (/ (log (vector-length words)) (log 6))))))
     (assert! (= (vector-length words) (expt 6 n-dice)))
     (call-with-output-file
         path-and-settings
       (λ (port)
-        (for (i (in-iota (vector-length words)))
-           (fprintf port "~a ~a\n" (string<-diceware-index i n-dice) (vector-ref words i)))))))
+        (for (i (in-range (vector-length words)))
+           (fprintf port "%a %a\n" (string<-diceware-index i n-dice) (vector-ref words i)))))))
 
 (def (diceware-word (index #f))
   (let* ((words (get-diceware-words))
          (len (vector-length words))
+         ;; TODO: use a cryptographically secure random source (e.g. :std/crypto/rand)
+         ;; for passphrase generation, rather than the default PRNG.
          (i (or index (random-integer len))))
     (vector-ref words i)))
 
 ;; 20 words of 5 dice is just over 258 bits. Half of that is probably more than needed.
 (def (diceware-phrase (n-words 20))
-  (string-join (with-list-builder (c _) (for (_ (in-iota n-words)) (c (diceware-word)))) " "))
+  (string-join (with-list-builder (c _) (for (_ (in-range n-words)) (c (diceware-word)))) " "))

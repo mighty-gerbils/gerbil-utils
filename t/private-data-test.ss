@@ -1,14 +1,11 @@
 (export private-data-test)
 
 (import
-  :gerbil/gambit
   :std/format
-  :std/misc/repr
-  :std/pregexp
-  :std/srfi/13
-  :std/sugar
+  :std/text/pregexp
   :std/test
   ../exception
+  ../repr
   ../private-data)
 
 (def private-data-test
@@ -17,7 +14,7 @@
       (defstruct bar (z))
       (define-values (make-foo call-with-foo foo?) (new-struct-functions bar (x y)))
       (def a (make-foo 10 20))
-      (check (object->string a) => (format "#<bar #~d>" (object->serial-number a)))
+      (check (object->string a) => (format "#<bar #%d>" (object->serial-number a)))
       (check (bar? a) => #f)
       (check (foo? a) => #t)
       (check (foo? (bar 3)) => #f)
@@ -27,8 +24,8 @@
       (def p "foobar")
       (def pp (password p))
       ;; Check that the data structure is opaque when printed
-      (check (repr pp) => (format "#~d #;\"#<password #~d>\"" (object->serial-number pp) (object->serial-number pp)))
-      (check (object->string pp) => (format "#<password #~d>" (object->serial-number pp)))
+      (check (repr pp) => (format "#%d #;\"#<password #%d>\"" (object->serial-number pp) (object->serial-number pp)))
+      (check (object->string pp) => (format "#<password #%d>" (object->serial-number pp)))
       ;; Check that we can work with the password:
       (check (with-password ((string) pp "blah") (string-length string)) => 6)
       ;; Check that without using private data, password data can leak out of an error:

@@ -1,7 +1,7 @@
 (export list-test)
 
 (import
-  :std/format :std/sugar :std/test
+  :std/test
   ../base ../list)
 
 (def (copy-list lst) (foldr cons '() lst))
@@ -13,7 +13,7 @@
        (extremum<-list < [20 12 05 08])
        5))
     (def (test-plist<->alist p a)
-      (test-case (format "list plist ~s <-> alist ~s" p a)
+      (test-case "list plist <-> alist" ;; v0.19 test-case needs a literal name
         (check-equal? (plist<-alist a) p)
         (check-equal? (alist<-plist p) a)))
     (for-each (cut apply test-plist<->alist <>)

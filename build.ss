@@ -3,14 +3,12 @@
 
 (import
   :gerbil/expander
-  #;(only-in :std/error dump-stack-trace?) ;; Only in v0.19
+  (only-in :std/error dump-stack-trace?)
   (only-in :std/cli/getopt rest-arguments option)
   (only-in :std/cli/multicall define-entry-point call-entry-point define-multicall-main)
-  :std/misc/list
+  (only-in :std/list/list when/list)
   :std/misc/process
-  :std/source
-  :std/srfi/1
-  :std/sugar)
+  :std/source)
 
 (def srcdir (path-normalize (path-directory (this-source-file))))
 (current-directory srcdir)
@@ -22,6 +20,8 @@
   (cons* "t/test-support.ss" ;; temporary, until dependents are updated
          [exe: "scripts/random-run.ss" bin: "random-run"]
          (clan/building#all-gerbil-modules
+          ;; v0.19-TODO: re-include simple-actor-client.ss once there is a v0.19 ActorHost for clients.
+          exclude: [clan/building#default-exclude ... "simple-actor-client.ss"]
           exclude-dirs: [clan/building#default-exclude-dirs ... "scripts"])))
 
 ;; In your build file, you can (import :clan/building) and use (init-build-environment! ...),
@@ -40,6 +40,7 @@
   (run-process ["nix-build" opts ...])
   (void))
 
+;; v0.19-TODO: scripts/make-docker-image.ss needs :clan/poo/cli from gerbil-poo, not ported to v0.19 yet.
 (define-entry-point (docker . opts)
   (help: "build a Gerbil NixOS docker image"
    getopt: [(rest-arguments 'docker-options help: "options to pass on to docker")])
@@ -65,4 +66,4 @@
    (cut run-process/batch <>)
    void))
 
-#;(dump-stack-trace? #t) ;; Only in v0.19
+(dump-stack-trace? #t)

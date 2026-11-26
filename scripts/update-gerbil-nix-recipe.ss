@@ -7,19 +7,17 @@
 ;; properly edit their messages, based on what was or wasn't already upstreamed.
 
 (import
-  :gerbil/gambit
   :std/cli/getopt
   :std/cli/multicall
   :std/format
-  :std/misc/list
-  :std/misc/path
+  (only-in :std/list/list when/list)
   :std/misc/ports
   :std/misc/process
-  :std/parser/ll1
   :std/source
-  :std/srfi/13
-  :std/sugar
-  :std/pregexp
+  (only-in :std/string/misc string-index-right)
+  (only-in :std/string/path path-maybe-normalize)
+  (only-in :std/text/parser/ll1 ll1 ll1-uint)
+  :std/text/pregexp
   :clan/base
   :clan/files
   :clan/timestamp)
@@ -51,7 +49,7 @@
   (match (pregexp-match "^(?:(github|gitlab)(?:.com)?/)?([-_.a-zA-Z0-9]+)/([-_.a-zA-Z0-9]+)(?:@([-_.a-zA-Z0-9]+))?$" arg)
     ([_ site_ owner repo-name branch]
      (let (site (or site_ "github"))
-       (values (format "https://~a.com/~a/~a" site owner repo-name) site owner repo-name branch)))
+       (values (format "https://%a.com/%a/%a" site owner repo-name) site owner repo-name branch)))
     (#f
      (error "Can't parse repo" arg))))
 
@@ -64,12 +62,12 @@
        (string-append "\\1\\$" new "\\2")))
 
 (def (error/dir-not-found name dir sf)
-  (define s (format "~a: directory not found\n  at: ~a" name dir))
+  (define s (format "%a: directory not found\n  at: %a" name dir))
   (error
     (cond
       ((not (pair? sf))       s)
-      ((not (pair? (cdr sf))) (format "~a\n  suggested fix: ~a" s (car sf)))
-      (else                   (format "~a\n  suggested fixes: ~a" s sf)))))
+      ((not (pair? (cdr sf))) (format "%a\n  suggested fix: %a" s (car sf)))
+      (else                   (format "%a\n  suggested fixes: %a" s sf)))))
 
 (def (get-version-ymd-hms source-dir latest-commit-hash stable)
   ;; Extract version string
@@ -81,7 +79,7 @@
   (def commit-unix-time
     (run-process
      ["git" "show" "-s" "--pretty=format:%ct" latest-commit-hash]
-     directory: source-dir coprocess: (cut ll1/port ll1-uint <> "git output" 'commit-unix-time)))
+     directory: source-dir coprocess: (cut ll1 ll1-uint <> "git output" 'commit-unix-time)))
 
   (def package-date (string<-unix-time commit-unix-time "~Y-~m-~d"))
   (def package-version (if stable git-version (string-append "unstable-" package-date)))
@@ -189,7 +187,7 @@
       (pregexp-string-replacer "    sha256 = \"" "[0-9a-zA-Z+/=-]+" "\";" nix-source-hash)])))
 
 (def (recipe-path lang file)
-  (format "pkgs/development/compilers/~a/~a.nix" lang file))
+  (format "pkgs/development/compilers/%a/%a.nix" lang file))
 
 (def getopt-spec
   [(flag 'help "-h" "--help"

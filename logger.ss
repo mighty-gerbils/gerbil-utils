@@ -5,24 +5,24 @@
 (export (except-out #t errorf warnf infof debugf verbosef))
 
 (import
-  (only-in :std/format eprintf)
-  (only-in :std/io PeekableStringReader open-string-reader)
-  (only-in :std/misc/alist plist->alist)
-  (only-in :std/misc/list-builder with-list-builder)
-  (only-in :std/misc/number increment!)
-  (only-in :std/misc/path subpath)
+  :std/format ;; whole module: eprintf is a macro expanding to unexported bindings
+  (only-in :std/encoding/json write-json)
+  (only-in :std/io call-with-buffered-reader)
+  (only-in :std/list/alist plist->alist)
+  (only-in :std/list/list-builder with-list-builder)
+  (only-in :std/number/misc increment!)
+  (only-in :std/string/path subpath)
   (only-in :std/misc/process run-process)
-  (only-in :std/misc/walist walist)
-  (only-in :std/parser/ll1 ll1* ll1-begin ll1-char ll1-line peekable-eof?)
-  (only-in :std/sugar try catch while until when-let)
-  (only-in :std/text/json write-json)
+  (only-in :std/list/walist walist)
+  (only-in :std/text/parser/ll1 ll1* ll1-begin ll1-begin0 ll1-char ll1-line ll1-eolf peekable-eof?)
+  (only-in ./sugar when-let)
   (only-in ./base ensure-function)
   (only-in ./concurrency sequentialize)
   (only-in ./timestamp one-day period-start ll1-timestamp display-timestamp
            date-string<-unix-time caching-adjustment<-tai-time caching-date-string<-unix-time
            current-tai-timestamp unix-time<-tai-timestamp tai-time<-tai-timestamp)
   (only-in ./generator in-cothread/peekable)
-  (only-in ./json write-json-ln json<-string)
+  (only-in ./json write-json-ln json<-string clan-json-write-options)
   (only-in ./memo define-memo-function)
   (only-in ./path-config log-directory data-directory)
   (only-in ./versioning software-name software-version machine-name))
@@ -59,7 +59,7 @@
 (def (log-line<-json timestamp json)
   (call-with-output-string
    [] (lambda (o) (display-timestamp timestamp o) (display " " o)
-         (write-json json o) (newline o))))
+         (write-json o json clan-json-write-options) (newline o))))
 
 
 ;;; Logging JSON into a directory
@@ -109,16 +109,20 @@
 ;; Read from a log port a log entry as a cons of a timestamp and
 ;; (skipping leading whitespace) a string containing the rest of the line.
 ;; TODO: gracefully handle bad input
-;; : (Pair Integer String) <- PeekableStringReader
+;; : (Pair Integer String) <- BufferedReader
+;; The line terminator is consumed (it used not to be, which made reading any
+;; file with more than one entry fail).
 (def ll1-log-entry
-  (ll1* cons ll1-timestamp (ll1-begin (ll1-char #\space) ll1-line)))
+  (ll1* cons ll1-timestamp (ll1-begin (ll1-char #\space) (ll1-begin0 ll1-line ll1-eolf))))
 
 ;; Call a function on each entry in a log file
 ;; : <- Port (<- (Pair Integer String))
 (def (for-each-port-log-entry! port fun)
-  (def reader (PeekableStringReader (open-string-reader port)))
-  (until (peekable-eof? reader)
-    (fun (ll1-log-entry reader))))
+  (call-with-buffered-reader
+   port
+   (lambda (reader)
+     (until (peekable-eof? reader)
+       (fun (ll1-log-entry reader))))))
 
 ;; Return the list of all entries in a log file port
 ;; : (List (Pair Integer String)) <- Port
@@ -198,7 +202,7 @@
                   (syntax-rules ()
                     ((_ form) (delay (try form
                                           (catch (_)
-                                            (eprintf "Bad log entry ~a ~a\n" timestamp line)
+                                            (eprintf "Bad log entry %a %a\n" timestamp line)
                                             (void))))))))
       (if (metadata-line? line)
         (metadata-hook timestamp (delay-warn (json<-string line)))
@@ -247,6 +251,10 @@
 ;; (Or (Table String String) '#f) <- (List String)
 (def (table<-metadata metadata)
   (match metadata
+    ;; Format written by (metadata ...): ["metadata", {"software": ..., ...}]
+    (["metadata" (? hash-table? table)] table)
+    ;; TODO: this flat format is never written by (metadata ...) anymore, and
+    ;; list->hash-table wants an alist, not a plist: remove, or fix with plist->alist?
     (["metadata" "software" software "version" version "machine" machine . keys]
      (list->hash-table (cdr metadata)))
     (else #f)))

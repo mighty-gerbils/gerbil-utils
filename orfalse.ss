@@ -17,6 +17,10 @@
 ;; to (Option A) from ./option because of the treatment of the exceptional value,
 ;; that is uniformly quoted by the Option but excluded by Maybe or OrFalse.
 
+;; TODO: Option<-OrFalse and map/orfalse look inverted (they return #f for non-#f x; probably meant
+;; (and x (some x)) and (and x (f x))), Maybe<-OrFalse uses option-get on a non-Option, and
+;; list-map/orfalse aborts on non-#f results; also the header comment says "use orfalse.ss" where
+;; option.ss is meant. Untested; left unchanged by the v0.19 port, to be confirmed and fixed with tests.
 (def (Option<-OrFalse x)
   (and (not x) (some x)))
 

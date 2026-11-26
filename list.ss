@@ -1,12 +1,41 @@
 ;; -*- Gerbil -*-
 ;;;; List utilities
-;; TODO: upstream utilities that can be upstreamed to std/misc/list. Keep the rest here.
+;; TODO: upstream utilities that can be upstreamed to std/list/list. Keep the rest here.
 
 (export #t)
 
 (import
-  :std/misc/list :std/misc/list-builder :std/srfi/1 :std/sugar
+  (only-in :std/list/alist plist->alist)
+  (only-in :std/list/plist alist->plist)
+  (only-in :std/list/list push!)
+  :std/list/list-builder
   ./base ./hash)
+
+;;; SRFI-1 helpers that are gone from v0.19 std.
+;; TODO: candidate to replace with a v0.19-native API if std ever grows one again.
+
+;; Return the first pair of the list whose car satisfies pred, or #f.
+;; : (Or (List X) False) <- (Bool <- X) (List X)
+(def (find-tail pred lst)
+  (let loop ((l lst))
+    (cond ((pair? l) (if (pred (car l)) l (loop (cdr l))))
+          (else #f))))
+
+;; Return the index of the first element (or tuple of elements across the lists)
+;; satisfying pred, or #f. Stops at the end of the shortest list, as per SRFI-1.
+;; : (Or Nat False) <- (Bool <- X Y ...) (List X) (List Y) ...
+(def list-index
+  (case-lambda
+    ((pred lst)
+     (let loop ((l lst) (i 0))
+       (cond ((not (pair? l)) #f)
+             ((pred (car l)) i)
+             (else (loop (cdr l) (1+ i))))))
+    ((pred lst . lsts)
+     (let loop ((ls (cons lst lsts)) (i 0))
+       (cond ((not (every pair? ls)) #f)
+             ((apply pred (map car ls)) i)
+             (else (loop (map cdr ls) (1+ i))))))))
 
 (def alist<-plist plist->alist)
 (def plist<-alist alist->plist)

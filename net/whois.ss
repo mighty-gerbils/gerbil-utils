@@ -2,8 +2,8 @@
 (export #t)
 
 (import
-  :std/assert :std/format :std/misc/list :std/misc/ports :std/misc/process :std/pregexp :std/srfi/1 :std/sugar
-  ../assert ../base ../list)
+  :std/assert (only-in :std/list/list for-each!) :std/list/list-builder :std/misc/ports :std/misc/process :std/text/pregexp
+  ../base)
 
 (def (valid-domain? name)
   (and (pregexp-match "^(((?!-))(xn--)?[a-z0-9-_]{0,61}[a-z0-9]{1,1}[.])*(xn--)?([-a-z0-9]{1,61}|[-a-z0-9]{1,30}[.][a-z]{2,})$" name) #t))

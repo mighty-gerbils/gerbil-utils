@@ -1,12 +1,6 @@
-(export #t
-  ;; For backward-compatibility, reexport symbols that were adopted upstream
-  output-contents force-current-outputs writeln call-with-output with-output call-with-input with-input)
+(export #t)
 
-(import
-  :gerbil/gambit
-  (only-in :std/misc/ports ;; import the symbols to reexport
-           output-contents force-current-outputs writeln
-           call-with-output with-output call-with-input with-input))
+(import (only-in :std/error raise-bad-argument))
 
 ;; NB: the char-encoding: works in open-file but the eol-encoding: doesn't. Sigh.
 (def standard-unix-encoding '(char-encoding: UTF-8 eol-encoding: lf))
@@ -21,9 +15,12 @@
 
 
 
-;;; copy-port from Gerbil v0.18.2's :std/misc/port -- deprecated
+;;; copy-port from Gerbil v0.18.2's :std/misc/ports (gone in v0.19)
+;; TODO: candidate to replace with a v0.19-native API if std grows one again.
 
-;; _gambit#.scm
+;; _gambit#.scm macros: included here so the module compiles without gxc -include-gambit-sharp.
+;; TODO: these are Gambit-internal port layout macros; replace with a supported API if std provides one.
+(begin-foreign (include "~~lib/_gambit#.scm"))
 (extern namespace: #f
   macro-type-port
   macro-byte-port?
@@ -44,7 +41,8 @@
   macro-byte-port-rbuf-fill
   )
 
-(bind-method! (macro-type-port) 'destroy close-port)
+;; rebind? #t: loading this module twice (compiled + source on the load path) must not fail.
+(bind-method! (macro-type-port) 'destroy close-port #t)
 
 ;; Copy all data from port in to port out
 (def (copy-port in out)

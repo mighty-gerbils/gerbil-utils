@@ -5,13 +5,12 @@
   #t)
 
 (import
-  :gerbil/gambit
   :std/format
-  (only-in :std/os/fdio SEEK_END)
-  :std/misc/path
-  :std/misc/ports
-  :std/sugar
-  :std/pregexp
+  (only-in :std/os/file SEEK_END)
+  (only-in :std/string/path path-maybe-normalize)
+  (only-in :std/misc/ports read-all-as-string output-contents)
+  (only-in :std/error ignore-errors)
+  (only-in :std/crypto/random random-bytes)
   ./base
   ./io
   ./ports
@@ -38,7 +37,7 @@
                     (if salt?
                       (let ((port #f) (len #f))
                         (try
-                         (set! port (ignore-errors
+                         (set! port (ignore-errors => #f ;; v0.19 default is #!void
                                      (open-file [path: target create: #f
                                                        direction: 'input-output buffering: #f])))
                          (rename-file path target)
@@ -58,12 +57,12 @@
       writer: (writer #f)
       comparator: (comparator equal?)
       settings: (settings '()))
-  (printf "Transforming file ~a... " file)
+  (printf "Transforming file %a... " file)
   (let* ((old-contents (call-with-input-file [path: file . settings] reader))
          (new-contents (transformer old-contents)))
     (if (comparator old-contents new-contents)
-      (printf "no changes needed!~%")
+      (printf "no changes needed!\n")
       (begin
         (clobber-file file (λ (port) ((or writer display) new-contents port)) settings: settings)
-        (printf "done.~%"))))
+        (printf "done.\n"))))
   (void))

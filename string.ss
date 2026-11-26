@@ -2,9 +2,35 @@
 (export #t)
 
 (import
-  :gerbil/gambit
-  :std/iter :std/misc/number :std/srfi/13 :std/text/char-set
+  (only-in :std/text/parser/char-set char-strict-whitespace?)
   ./list)
+
+;;; SRFI-13 helpers that are gone from v0.19 std.
+;; TODO: candidate to replace with a v0.19-native API if std ever grows one again.
+
+;; Given a string and a predicate on characters, return the string
+;; without any beginning or ending characters that satisfy the predicate.
+;; NB: unlike SRFI-13, the second argument must be a predicate, not a char or char-set.
+;; String <- String (Bool <- Char)
+(def (string-trim-both s (pred char-whitespace?))
+  (def len (string-length s))
+  (let loop ((start 0))
+    (if (and (< start len) (pred (string-ref s start)))
+      (loop (1+ start))
+      (let loop ((end len))
+        (if (and (> end start) (pred (string-ref s (1- end))))
+          (loop (1- end))
+          (if (and (= start 0) (= end len)) s (substring s start end)))))))
+
+;; Given a string and a length, return a string of that length,
+;; truncated on the right or right-padded with the given character (default: space),
+;; as per SRFI-13 string-pad-right (without the start/end arguments).
+;; String <- String Nat ?Char
+(def (string-pad-right s n (char #\space))
+  (def len (string-length s))
+  (if (<= n len)
+    (substring s 0 n)
+    (string-append s (make-string (- n len) char))))
 
 ;; Given a string, return it with any beginning or ending whitespace trimmed off
 ;; String <- String

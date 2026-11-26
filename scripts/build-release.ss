@@ -6,14 +6,10 @@
 (import
   (only-in :std/cli/getopt argument optional-argument option)
   (only-in :std/cli/multicall define-multicall-main define-entry-point set-default-entry-point!)
-  #;(only-in :std/error dump-stack-trace?) ;; Only in v0.19
-  (only-in :std/misc/list when/list)
-  (only-in :std/misc/path path-absolute?)
+  (only-in :std/error dump-stack-trace?)
   (only-in :std/misc/ports read-file-string read-all-as-lines)
   (only-in :std/misc/process run-process run-process/batch)
-  (only-in :std/pregexp pregexp-match)
-  (only-in :std/srfi/1 second)
-  (only-in :std/sugar ignore-errors))
+  (only-in :std/text/pregexp pregexp-match))
 
 (def platform "linux-x86-64")
 
@@ -124,5 +120,5 @@ sudo mkdir /opt/src ; sudo chown $USER /opt/src"))
                        " -zcf " deps-tarball)] directory: "/"))
 
 (set-default-entry-point! 'build-tarballs)
-#;(dump-stack-trace? #f) ;; Only in v0.19
+(dump-stack-trace? #f)
 (define-multicall-main)

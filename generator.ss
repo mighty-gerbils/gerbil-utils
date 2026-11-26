@@ -56,16 +56,14 @@
 (export #t)
 
 (import
-  :std/actor
-  :std/coroutine
+  :std/interface
   :std/iter
-  :std/misc/list
-  :std/misc/number
-  :std/misc/pqueue
-  :std/misc/queue
-  :std/misc/vector
-  :std/sugar
-  ./base ./list ./peekable-iterator)
+  :std/list/list-builder
+  :std/number/misc
+  :std/struct/pqueue
+  :std/struct/queue
+  :std/vector/vector
+  ./base ./coroutine ./peekable-iterator)
 
 
 ;; A generating function of type A is a function that each time it is called,
@@ -95,15 +93,22 @@
 ;; function and returns the next value generated that 'yield' is called with,
 ;; until the generating function returns, at which point always raise the eof object.
 ;; Beware: this doesn't play well with try/finally blocks; for these use generating<-cothread
+;; The end of generation is signaled by jumping back to the current caller's continuation
+;; and calling on-eof there, so that the #!eof is raised under the current caller's
+;; exception handlers (not those of the first caller, whose dynamic environment
+;; the resumed for-each continuation still runs in).
+;; TODO: exceptions raised by for-each itself after its first yield are still raised under
+;; the first caller's exception handlers (same issue as v0.19 :std/iter in-coroutine).
 ;; (Generating A) <- (... <-* (<-* A))
 (def (generating<-for-each for-each)
   (letrec
-      ((yield-k unexpected-yield)
-       (yield (λ vals (let/cc k (set! generating k) (!!> vals yield-k))))
-       (eof-k eof!)
-       (generating (λ () (for-each yield) (eof-k))))
+      ((yield-k unexpected-yield) ;; receives the list of yielded values, or #f at the end
+       (yield (λ vals (let/cc k (set! generating k) (yield-k vals))))
+       (end (λ () (yield-k #f)))
+       (generating (λ () (for-each yield) (set! generating end) (end))))
     (λ ((on-eof eof!))
-      (let/cc k (set! yield-k k) (set! eof-k on-eof) (generating)))))
+      (let (vals (let/cc k (set! yield-k k) (generating)))
+        (if vals (apply values vals) (on-eof))))))
 
 ;; (Generating A) <- (List A)
 (def (generating<-list list)
@@ -127,7 +132,7 @@
 
 ;; (Generating A) <- (Generating A)
 (def (generating-reverse generating)
-  (λ (self) (generating-reverse<-vector (vector<-generating generating))))
+  (generating-reverse<-vector (vector<-generating generating)))
 
 ;; <- (Generating A) (<- A)
 (def (generating-for-each! generating fun)
@@ -153,7 +158,7 @@
 (def (generating-take generating n (short-ok? #f))
   (with-list-builder (collect!)
     (try
-     (for ((_ (in-iota n))) (collect! (generating)))
+     (for (_ (in-range n)) (collect! (generating)))
      (catch (λ (c) (and short-ok? (eof-object? c))) => void))))
 
 (def (generating-take-reverse generating n (short-ok? #f))
@@ -162,6 +167,39 @@
 (def (generating-drop-until generating pred)
   (let ((next (generating)))
     (if (pred next) next (generating-drop-until generating pred))))
+
+;; v0.19 :std/iter has no in-cothread any more (its in-coroutine uses let/cc in the current thread,
+;; which doesn't play well with finally blocks, see generating<-cothread below).
+;; This is a port of the old v0.18 std/iter in-cothread as a v0.19 Iterator,
+;; on top of the vendored ./coroutine cothreads:
+;; given a thunk that calls ./coroutine's `yield` with each element,
+;; return an Iterator over those elements, ending with #!eof when the thunk returns.
+;; The cothread is stopped when the Iterator is garbage-collected (via a will).
+;; TODO: an element that is itself #!eof is indistinguishable from the end of iteration.
+;; TODO: v0.19 Iterators have no finalization protocol; peekable-iterator's fini! doesn't stop
+;; the cothread early, only the will does. Expose cothread-iterator-stop! if needed.
+(defstruct cothread-iterator (cothread)
+  final: #t transparent: #f)
+
+(def (cothread-iterator-stop! (it : cothread-iterator)) => :void
+  (let (cothr (cothread-iterator-cothread it))
+    (when cothr
+      (set! (cothread-iterator-cothread it) #f)
+      (cothread-stop! cothr #!eof)))
+  (void))
+
+(implement Iterator cothread-iterator
+  (next!
+   (lambda (self)
+     (let (cothr self.cothread)
+       (if cothr (continue cothr) #!eof)))))
+
+;; Iterator <- (<-)
+(def (in-cothread (proc : :procedure)) => Iterator
+  (let* ((cothr (cothread (lambda () (proc) #!eof)))
+         (it (make-cothread-iterator cothr)))
+    (make-will it cothread-iterator-stop!)
+    (Iterator it)))
 
 (def (in-cothread/peekable generating)
   (:peekable-iter (in-cothread generating)))
@@ -212,8 +250,8 @@
 ;; the generated elements of which respectively satisfy and don't satisfy the given predicate
 ;; : (Generating A) (Generating A) <- (Generating A) (Bool <- A)
 (def (generating-partition generating pred)
-  (def yes-queue (make-queue)) ;; or use explicit actors with async message send?
-  (def no-queue (make-queue))
+  (def yes-queue (Queue)) ;; or use explicit actors with async message send?
+  (def no-queue (Queue))
   (def (yes-generating (on-eof eof!))
     (let/cc return
       (if (queue-empty? yes-queue)
@@ -259,7 +297,7 @@
       priority: (priority identity)
       priority=: (priority= equal?)
       priority<: (priority< <))
-  (def pq (make-pqueue car priority<))
+  (def pq (make-PQueue car priority<))
   (def (consider generating)
     (let/cc return
       (let ((value (generating return)))

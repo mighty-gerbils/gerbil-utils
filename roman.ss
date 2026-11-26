@@ -3,8 +3,7 @@
 (export #t)
 
 (import
-  :gerbil/gambit
-  :std/error)
+  (only-in :std/error check-argument))
 
 ;; Convert one digit to a roman numeral, given strings for one unit, five units and ten units.
 (def (roman-numeral<-digit digit (i "I") (v "V") (x "X"))

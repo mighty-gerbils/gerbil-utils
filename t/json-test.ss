@@ -1,9 +1,8 @@
 (export json-test)
 
 (import
-  :gerbil/gambit
-  :std/error :std/srfi/1 :std/sugar :std/text/hex :std/text/json :std/test :std/misc/walist
-  :std/text/json/util
+  :std/error :std/encoding/hex :std/encoding/json :std/test :std/list/walist
+  :std/encoding/json/util
   ../base ../json)
 
 (def json-test

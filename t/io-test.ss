@@ -1,8 +1,7 @@
 (export io-test)
 
 (import
-  :gerbil/gambit
-  :std/error :std/text/hex :std/test :std/srfi/1 :std/sugar
+  :std/error :std/encoding/hex :std/test
   ../io)
 
 (def io-test

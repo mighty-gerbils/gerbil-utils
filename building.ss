@@ -2,17 +2,15 @@
 (export #t)
 
 (import
-  (only-in :gerbil/gambit pretty-print shell-command)
   (only-in :std/cli/getopt flag)
   (only-in :std/cli/multicall define-entry-point set-default-entry-point!
            current-program define-multicall-main)
-  #;(only-in :std/error dump-stack-trace?) ;; only in v0.19
+  (only-in :std/error dump-stack-trace?)
   (only-in :std/make make)
   (only-in :std/source this-source-file)
-  (only-in :std/misc/list when/list)
-  (only-in :std/misc/path path-maybe-normalize subpath path-extension-is? path-default-extension)
-  (only-in :std/misc/string string-trim-eol)
-  (only-in :std/srfi/1 lset-difference)
+  (only-in :std/list/list when/list)
+  (only-in :std/string/path path-maybe-normalize subpath path-extension-is? path-default-extension)
+  (only-in :std/string/misc string-trim-eol)
   (only-in ./filesystem find-files path-is-script?)
   (only-in ./git-fu update-version-from-git)
   (only-in ./nix-fu gerbil-is-nix?)
@@ -23,11 +21,13 @@
 (def default-exclude '("main.ss" "manifest.ss"))
 (def default-exclude-dirs '("run" "t" ".git" "_darcs" ".gerbil"))
 
+;; Returns the modules in filesystem order: v0.19 :std/make itself waits for each module's
+;; in-buildspec imports to be built before compiling it, so no topological sort is needed here.
 (def (all-gerbil-modules exclude: (exclude default-exclude)
                          exclude-dirs: (exclude-dirs default-exclude-dirs))
-  ((cut lset-difference equal? <> exclude)
-   (find-files "" (lambda (x) (and (path-extension-is? x ".ss") (not (path-is-script? x))))
-               recurse?: (lambda (x) (not (member (path-strip-directory x) exclude-dirs))))))
+  (filter (lambda (x) (not (member x exclude))) ;; exclude is short: no need for a hash-table
+          (find-files "" (lambda (x) (and (path-extension-is? x ".ss") (not (path-is-script? x))))
+                      recurse?: (lambda (x) (not (member (path-strip-directory x) exclude-dirs))))))
 
 (def (source-file-matcher file (ext ".ss"))
   (def f (path-default-extension file ext))
@@ -160,5 +160,5 @@
   (def optimize? (not no-optimize))
   (pretty-print (build-spec tcc: tcc optimize: optimize?)))
 
-#;(dump-stack-trace? #f) ;; Only in v0.19
+(dump-stack-trace? #f)
 

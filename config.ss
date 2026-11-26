@@ -4,17 +4,14 @@
 ;; TODO: Maybe merge this file into config.ss?
 
 (import
-  :gerbil/gambit
+  (only-in :std/error ignore-errors)
   :std/iter
-  :std/misc/path
-  :std/srfi/1
-  :std/srfi/13
-  :std/sugar
+  (only-in :std/string/path subpath path-absolute?)
   ./base)
 
 (def (user-home)
   (or (getenv (cond-expand (windows "DEFAULTUSERPROFILE") (else "HOME")) #f)
-      (ignore-errors (user-info-home (user-info (user-name))))
+      (ignore-errors => #f (user-info-home (user-info (user-name))))
       "/"))
 
 ;; 1. On Windows, a native application would use the base directories from the Windows Registry,

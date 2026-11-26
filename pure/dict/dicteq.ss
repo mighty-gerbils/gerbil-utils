@@ -17,7 +17,7 @@
         repr-sexpr->dicteq)
 
 (import :std/iter
-        :std/misc/repr
+        ../../repr
         (prefix-in ./dicteq-unwrapped bare-))
 
 (defstruct dicteq (unwrapped))

@@ -17,7 +17,7 @@
         repr-sexpr->symdict)
 
 (import :std/iter
-        :std/misc/repr
+        ../../repr
         (prefix-in ./symdict-unwrapped bare-))
 
 (defstruct symdict (unwrapped))

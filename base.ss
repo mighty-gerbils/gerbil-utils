@@ -3,13 +3,12 @@
 
 (export #t)
 (import
-  (for-syntax (only-in :std/misc/repr repr))
-  (only-in :std/sugar defrule)
+  (for-syntax (only-in ./repr repr)) ;; was :std/misc/repr, vendored into clan for v0.19
   (only-in :std/error deferror-class defraise/context Error exception-context))
 
 ;;;; Basic syntax for control flow
 
-;; NB: as of gerbil v0.16-DEV-536-geac7706d, defrule is in std/sugar.
+;; NB: in v0.19, defrule and rec are in the prelude.
 
 ;; One-character λ
 (defalias λ lambda)
@@ -179,7 +178,9 @@
 (defclass (NotImplementedYet Error) (args) transparent: #t)
 (defrules NIY ()
   ((_ . args)
-   (raise (NotImplementedYet where: (exception-context args) irritants: (list . args) message: "Not Implemented Yet")))
+   ;; v0.19: Error's :init! takes the message positionally, then where: and irritants: keywords.
+   ;; TODO: the args slot is never filled; drop it or fill it from irritants.
+   (raise (NotImplementedYet "Not Implemented Yet" where: (exception-context args) irritants: (list . args))))
   (_ not-implemented-yet))
 (def (not-implemented-yet . args) (NIY args))
 
@@ -307,9 +308,8 @@
   ((_ x f1 fs ...) (set! x ((rcompose f1 fs ...) x)))
   ((_ x) (void)))
 
-;; In rec, the name is bound in the body of the lambda
-(defrule (rec (name . formals) body ...)
-  (let () (def (name . formals) body ...) name))
+;; In rec (from the v0.19 prelude), the name is bound in the body of the lambda:
+;; (rec (name . formals) body ...). clan's former identical definition was dropped.
 
 ;; In fun, the name is NOT bound in the body of the lambda -- and could be an arbitrary form
 (defsyntax (fun stx)

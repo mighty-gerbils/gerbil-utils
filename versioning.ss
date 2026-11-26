@@ -9,10 +9,9 @@
 ;; NB: For bootstrapping reasons, version.ss depends on this and many things may depend on version.ss,
 ;; so we make sure we don't depend on anything in clan.
 (import
-  :gerbil/gambit
-  :std/format :std/iter :std/misc/list :std/misc/ports
-  :std/cli/getopt :std/cli/multicall
-  :std/misc/process :std/misc/string :std/pregexp :std/srfi/1)
+  :std/format
+  :std/iter
+  (only-in :std/list/list-builder with-list-builder))
 (extern namespace: #f gerbil-greeting)
 
 ;; Name and version of the topmost software layer, typically your application.
@@ -29,14 +28,18 @@
   ;; Update the name and version to just the topmost software layer (application)
   (set! software-layers [[name . version] . software-layers]) ;; (aset software-layers name version)
   ;; Update the Gerbil-Greeting to the latest layer
-  (gerbil-greeting-set! (format "~a ~a" name version)))
+  (gerbil-greeting-set! (format "%a %a" name version)))
 
 ;; : String <-
 (def (software-identifier complete: (complete #f) layer: (layer #f))
   (apply string-append
     (with-list-builder (p)
       (def layers0 (if layer
-                     (find-tail (lambda (l) (equal? (car l) layer)) software-layers)
+                     ;; find-tail is gone from v0.19 std, and we can't depend on clan/list here.
+                     (let lp ((ls software-layers))
+                       (cond ((null? ls) #f)
+                             ((equal? (caar ls) layer) ls)
+                             (else (lp (cdr ls)))))
                      software-layers))
       (def layers (if complete layers0 [(car layers0)]))
       (def l (length layers))
@@ -54,7 +57,7 @@
 
 ;; <- (Optional Port)
 (def (show-version complete: (complete #f) layer: (layer #f) port: (port (current-output-port)))
-  (fprintf port "~a\n" (software-identifier layer: layer complete: complete)))
+  (fprintf port "%a\n" (software-identifier layer: layer complete: complete)))
 
 ;; TODO: use FFI for that -- except it differs on Linux, BSD (mac?), Windows.
 (def machine-name (let (d (delay (##os-host-name))) (cut force d)))

@@ -1,13 +1,7 @@
 (export #t (for-syntax #t))
 (import
-  (for-syntax :std/iter
-              :std/srfi/1)
-  :gerbil/gambit
-  :gerbil/expander
-  :std/misc/path
-  :std/misc/ports
-  :std/sugar
-  :std/text/hex)
+  (for-syntax :std/iter)
+  :gerbil/expander)
 
 ;;; TODO: move as much as possible out of having to depend on the expander.
 ;;; TODO: Use generic function to extend the behavior here of functionality that has to work on ASTs.

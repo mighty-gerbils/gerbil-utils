@@ -6,7 +6,7 @@
 
 (export #t)
 
-(import :gerbil/gambit :std/iter :std/misc/number :std/sugar)
+(import :std/iter (only-in :std/number/misc half))
 
 ;; Generic exponentiation. TODO: move to a module about monoids?
 (def (generic-expt composer function iterations seed)

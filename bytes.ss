@@ -1,7 +1,6 @@
 (export #t)
 
 (import
-  :gerbil/gambit
   :std/iter)
 
 (def (u8vector-reverse b)

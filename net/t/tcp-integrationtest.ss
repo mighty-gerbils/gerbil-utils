@@ -1,8 +1,7 @@
 
 (export tcp-integrationtest)
 
-(import :gerbil/gambit
-        :std/iter :std/sugar :std/test :std/text/json
+(import :std/iter :std/test :std/encoding/json
         :clan/concurrency :clan/json :clan/timestamp
         ../tcp)
 
@@ -112,8 +111,10 @@
             (close-port port)
             (tcp-close listener))))
       (thread-join! server)
-      (check-equal? (json-object->string (thread-join! client))
-                    (json-object->string
+      ;; v0.19 read-json returns walists in wire order, while hash tables print in hash order:
+      ;; compare through string<-json, which sorts keys for both.
+      (check-equal? (string<-json (thread-join! client))
+                    (string<-json
                      [[4 (hash (C 1) (E 3) (G 5))]
                       [3 (hash (B 7) (D 2) (G 5))]
                       [2 (hash (C 1) (E 3) (A 6))]

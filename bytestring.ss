@@ -2,8 +2,9 @@
 (export #t)
 
 (import
-  :gerbil/gambit
-  :std/error :std/iter :std/misc/list :std/srfi/43 :std/sugar)
+  (only-in :std/error check-argument)
+  (only-in :std/list/list push!)
+  :std/iter)
 
 (def (byte? x)
   (and (fixnum? x) (<= 0 x 255)))
@@ -39,6 +40,8 @@
 
 (def buffer-length 65536)
 
+;; TODO: this looks broken: u8vector-value-index ignores start, and on a match
+;; it sets end instead of start. Write a test, then fix.
 (def (for-byte-lines port f)
   (declare (fixnum) (not safe))
   (let/cc return
@@ -90,5 +93,11 @@
     (if (zero? c) i
         (loop (+ i (count-lines/u8vector buf 0 c))))))
 
+;; Index of the first element of vec equal? to x, or #f
+;; (srfi-43 vector-index is gone in v0.19)
 (def (vector-member x vec)
-  (vector-index (cut equal? x <>) vec))
+  (def l (vector-length vec))
+  (let loop ((i 0))
+    (cond ((= i l) #f)
+          ((equal? x (vector-ref vec i)) i)
+          (else (loop (1+ i))))))

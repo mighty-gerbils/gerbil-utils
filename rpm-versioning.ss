@@ -2,13 +2,19 @@
 
 (export #t)
 (import
-  :std/assert :std/misc/list :std/pregexp :std/srfi/13 :std/sugar :std/values :std/text/char-set
+  (only-in :std/assert assert!)
+  (only-in :std/list/list push! pop!)
+  (only-in :std/text/pregexp pregexp-match)
+  (only-in :std/string/misc string-index-right)
+  (only-in :std/values nth-value)
+  (only-in :std/text/parser/char-set char-ascii-numeric? char-ascii-alphabetic?
+           char-ascii-alphanumeric? char-ascii-alphanumeric-or-underscore?)
   ./base ./order ./pred)
 
 (def (valid-rpm-version-component? string start: (start 0) end: (end (string-length string)))
   (and
     (string-index string char-ascii-numeric? start end)
-    (not (string-index string (cut string-index <> "-~/") start end))
+    (not (string-index string (cut string-index "-~/" <>) start end))
     (not (string-contains string ".." start end))))
 
 (def (valid-rpm-architecture-component? string start: (start 0) end: (end (string-length string)))
@@ -38,7 +44,7 @@
   (def extension (path-extension path))
   (def basename (path-strip-extension (path-strip-directory path)))
   (def dotpos (string-index-right basename #\.))
-  (assert! (equal? extension "rpm"))
+  (assert! (equal? extension ".rpm")) ;; Gambit path-extension includes the dot
   (assert! dotpos)
   (assert! (valid-rpm-architecture-component? basename start: (1+ dotpos)))
   (def architecture (substring basename (1+ dotpos) (string-length basename)))
@@ -102,16 +108,24 @@
           ((< > #f) (return r))
           ((=) #f))))
     (cond
+      ((and (null? l1) (null? l2)) (return '=))
       ((null? l1) (return '<))
       ((null? l2) (return '>))
       (else (return '=)))))
 
+;; NB: The epoch is parsed separately because the v0.19 :std/text/pregexp leaks the capture
+;; of a failed optional group: (?:([0-9]+):)? on "1.4" captures "1" as the epoch.
+;; TODO: simplify back to a single regexp when pregexp is fixed upstream.
+;; A missing release is treated as the empty release "".
+;; : (Values Nat String String) <- String
 (def (parse-rpm-version x)
-  (match (pregexp-match "^(?:([0-9]+):)?([^-/~]+)(?:-([^-/~]+))?$" x) ;; TODO: also forbid ..
-    ([_ epoch version release]
-     (values (if (string-empty? epoch) 0 (string->number epoch))
-             version release))
-    (error "bad rpm version" x)))
+  (def (err) (error "bad rpm version" x))
+  (def epoch-match (pregexp-match "^([0-9]+):(.*)$" x))
+  (def epoch (if epoch-match (string->number (cadr epoch-match)) 0))
+  (def rest (if epoch-match (caddr epoch-match) x))
+  (match (pregexp-match "^([^-/~]+)(?:-([^-/~]+))?$" rest) ;; TODO: also forbid ..
+    ([_ version release] (values epoch version (or release "")))
+    (_ (err))))
 
 (def (compare-rpm-versions v1 v2)
   (defvalues (epoch1 version1 release1) (parse-rpm-version v1))

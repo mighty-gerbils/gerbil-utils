@@ -1,12 +1,10 @@
 ;; -*- Gerbil -*-
 ;;;; hash-table utilities
 
-;; NB: Most functions previously here are now in std/misc/hash, as of gerbil v0.16-DEV-536-geac7706d
-;; Some have been renamed. See gerbil's doc/reference/misc.md
+;; NB: Most functions previously here are now in :std/hash/misc.
 
 (export
   count-hash<-vector
-  invert-hash<-vector/fold
   sum<-hash-values
   hash-keys/sort
   hash-table<-test
@@ -18,7 +16,7 @@
   specify-hash-table)
 
 (import
-  :std/misc/hash :std/sort)
+  :std/hash/misc)
 
 (def (count-hash<-vector
       from start: (start 0) end: (end (vector-length from)) to: (to (make-hash-table)))
@@ -28,7 +26,7 @@
   (hash-fold (lambda (_ v acc) (+ v acc)) 0 hash))
 
 (def (hash-keys/sort hash pred)
-  (sort (hash-keys hash) pred))
+  (list-sort pred (hash-keys hash)))
 
 (def (hash-table<-test test)
   (cond

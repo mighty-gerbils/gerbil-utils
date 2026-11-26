@@ -1,5 +1,4 @@
 (export #t)
-(import :std/srfi/1)
 
 ;; like CL:COMPLEMENT
 (def (complement pred)

@@ -16,14 +16,16 @@
         rationaldict-max-key)
 
 (import :std/iter
-        :std/misc/rbtree)
+        :std/struct/rbtree)
 
 ;; Functional Dictionaries mapping rational-number keys to values
 
 ;; An [Rationaldictof V] is an [Rbtreeof Rational V]
 
 ;; empty-rationaldict : [Rationaldictof V]
-(def empty-rationaldict (make-rbtree -))
+;; v0.19 RBTree comparators must return a fixnum, so `-` won't do for rationals.
+(def (rational-cmp a b) (cond ((< a b) -1) ((< b a) 1) (else 0)))
+(def empty-rationaldict (make-RBTree rational-cmp))
 
 ;; rationaldict-empty? : [Rationaldictof V] -> Bool
 (def rationaldict-empty? rbtree-empty?)
@@ -51,7 +53,7 @@
 
 ;; rationaldict-has-key? : [Rationaldictof V] Rational -> Bool
 (def (rationaldict-has-key? d k)
-  (unless (rbtree? d) (error "rationaldict-has-key?: expected a rationaldict as 1st argument"))
+  (unless (RBTree? d) (error "rationaldict-has-key?: expected a rationaldict as 1st argument"))
   (unless (rational? k) (error "rationaldict-has-key?: expected a rational as 2nd argument"))
   (not (eq? notfound (rbtree-ref d k notfound))))
 
@@ -85,11 +87,11 @@
 ;; rationaldict-min-key : [Rationaldictof V] ?X -> [Or Rational X]
 (def (rationaldict-min-key a (default #f))
   (let/cc return
-    (rbtree-for-each return a)
+    (rbtree-for-each (lambda (k _) (return k)) a)
     default))
 
 ;; rationaldict-max-key : [Rationaldictof V] ?X -> [Or Rational X]
 (def (rationaldict-max-key a (default #f))
   (let/cc return
-    (rbtree-for-eachr return a)
+    (rbtree-for-eachr (lambda (k _) (return k)) a)
     default))

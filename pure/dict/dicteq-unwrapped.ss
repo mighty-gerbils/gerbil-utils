@@ -14,8 +14,7 @@
         dicteq=?)
 
 (import :std/iter
-        :std/misc/rbtree
-        :std/srfi/1
+        :std/struct/rbtree
         ./assq
         ./rationaldict-unwrapped)
 

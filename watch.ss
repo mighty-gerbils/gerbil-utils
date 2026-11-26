@@ -24,26 +24,18 @@
 (export #t)
 
 (import
-  :gerbil/gambit
-  :std/actor
-  :std/format
-  :std/logger
-  :std/misc/list
-  :std/misc/ports
-  :std/misc/process
-  (only-in :std/parser/ll1
-           ll1/port ll1-skip-space* ll1-uint ll1-separated ll1-eof)
-  (only-in :std/pregexp pregexp-match)
-  (only-in :std/srfi/13 string-every)
-  (only-in :std/sugar while try finally hash ignore-errors)
-  ./base
-  ./timestamp
-  ./ffi
-  ./files
-  ./json
-  ./list
-  ./logger
-  ./path-config)
+  :std/format ;; whole module: format is used, and printf-family macros need it
+  (only-in :std/error ignore-errors)
+  (only-in :std/list/list-builder with-list-builder)
+  (only-in :std/misc/ports read-file-lines)
+  (only-in :std/os/signal kill SIGTERM SIGKILL)
+  (only-in :std/string/misc string-every)
+  (only-in :std/text/parser/ll1 ll1 ll1-begin ll1-skip-space* ll1-uint ll1-separated ll1-eof)
+  (only-in :std/text/pregexp pregexp-match)
+  (only-in ./base λ nest undefined defonce)
+  (only-in ./timestamp one-second sleep)
+  (only-in ./json read-file-json write-file-json)
+  (only-in ./logger json-run-logger))
 
 ;; Class Daemon-Status-Register
 (defclass daemon-status-register ())
@@ -78,7 +70,10 @@
 (def (kill-daemon name pid (daemon-pid? true))
   (def (kill-it signal message)
     ((daemon-watch-logger) [message pid (command-line<-pid pid)])
-    (kill pid signal))
+    ;; The process may have died since daemon-pid? was checked (ESRCH), so don't let
+    ;; a failed kill crash the watcher; log it instead.
+    (try (kill pid signal)
+      (catch (e) ((daemon-watch-logger) ["kill failed" pid signal (error-message e)]))))
 
   (cond
    ((not pid)
@@ -97,7 +92,11 @@
   (void))
 
 (def (process-running? process)
-  (not (ignore-errors (process-status process))))
+  ;; With a 0 timeout, process-status returns #f (the timeout value) while the process
+  ;; is still running, instead of blocking until it exits (as it does without a timeout).
+  ;; As before, an error is treated as "still running".
+  ;; TODO: is treating an error as "still running" the right choice?
+  (not (ignore-errors => #f (process-status process 0 #f))))
 
 (def (daemon-watcher
       name: name
@@ -109,7 +108,7 @@
       daemon-healthy?: healthy?) ;; is the daemon process healthy?
 
   ;; TODO: have some locking mechanism
-  (def current-status (or (ignore-errors {read daemon-status-register}) (hash)))
+  (def current-status (or (ignore-errors => #f {read daemon-status-register}) (hash)))
   (kill-daemon name (hash-get current-status "previous") daemon-pid?)
   (kill-daemon name (hash-get current-status "current") daemon-pid?)
   ;; TODO: have a handshake so we only kill the present when the new one is ready
@@ -140,13 +139,17 @@
      (loop))))
 
 (def (read-integer-list port)
-  (and port (ll1/port (ll1-separated ll1-uint ll1-skip-space* ll1-eof) port)))
+  ;; The terminator skips trailing whitespace (e.g. the final newline in /proc/*/statm),
+  ;; which would otherwise be taken as a separator before a missing integer.
+  ;; If it fails at a non-EOF char, ll1-or retries the next alternative from there,
+  ;; where the empty separator match then lets the next integer parse.
+  (and port (ll1 (ll1-separated ll1-uint ll1-skip-space* (ll1-begin ll1-skip-space* ll1-eof)) port)))
 
 ;; TODO: make it portable beyond Linux. At least make it error out outside Linux.
 ;; TODO: is ignore-errors working? Should we use it?
 (def (command-line<-pid pid)
-  (ignore-errors
-   (call-with-input-file [path: (format "/proc/~d/cmdline" pid)]
+  (ignore-errors => #f
+   (call-with-input-file [path: (format "/proc/%d/cmdline" pid)]
      (λ (port)
        (and port (read-null-delimited-string-list port))))))
 
@@ -160,13 +163,13 @@
 
 ;; Linux specific!
 (def (pid-statm pid)
-  (ignore-errors
-   (call-with-input-file [path: (format "/proc/~d/statm" pid)] read-integer-list)))
+  (ignore-errors => #f
+   (call-with-input-file [path: (format "/proc/%d/statm" pid)] read-integer-list)))
 
 ;; Linux specific!
 (def (pid-fds pid)
-  (ignore-errors
-   (map string->number (filter string-all-digits? (directory-files (format "/proc/~d/fd" pid))))))
+  (ignore-errors => #f
+   (map string->number (filter string-all-digits? (directory-files (format "/proc/%d/fd" pid))))))
 
 ;; Linux specific!
 (def (meminfo)

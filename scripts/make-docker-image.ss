@@ -12,29 +12,35 @@
 (import
   (only-in :std/cli/getopt argument optional-argument rest-arguments)
   (only-in :std/cli/multicall define-multicall-main define-entry-point set-default-entry-point!)
-  (only-in :std/crypto/digest make-digest digest::sha256 digest-update! digest-final!)
-  #;(only-in :std/error dump-stack-trace?) ;; Only in v0.19
-  (only-in :std/format format fprintf)
-  (only-in :std/iter for)
-  (only-in :std/misc/list length=n? when/list)
-  (only-in :std/misc/path subpath path-simplify path-parent)
-  (only-in :std/misc/ports read-all-as-lines)
+  (only-in :std/crypto/digest Digest::sha256 digest-update! digest-final!)
+  (only-in :std/encoding/hex hex-encode)
+  (only-in :std/error dump-stack-trace?)
+  :std/format ;; NB: (only-in :std/format ...) breaks the expansion of its macros
+  :std/iter ;; NB: (only-in :std/iter for) breaks the expansion of for
+  (only-in :std/list/list length=n? when/list append-map)
+  (only-in :std/misc/ports read-all-as-lines output-contents)
   (only-in :std/misc/process run-process run-process/batch)
-  (only-in :std/misc/string string-substitute-char)
-  (only-in :std/net/request.ss http-get-content)
-  (only-in :std/misc/string string-trim-prefix string-trim-eol)
-  (only-in :std/pregexp pregexp-match)
+  (only-in :std/net/http/client http-get Request-content)
   (only-in :std/source this-source-directory)
-  (only-in :std/srfi/1 lset-difference any first second third remove append-map)
-  (only-in :std/srfi/13 string-suffix? string-any)
-  (only-in :std/text/hex hex-encode)
+  (only-in :std/string/misc string-substitute-char string-trim-prefix string-trim-eol string-any)
+  (only-in :std/string/path subpath path-simplify path-parent)
+  (only-in :std/text/pregexp pregexp-match)
   (only-in :clan/files clobber-file)
   (only-in :clan/filesystem path-is-directory?)
   (only-in :clan/memo define-memo-function)
   (only-in :clan/path-config cache-path set-path-config-root! application-name)
-  (only-in :clan/ports output-contents)
   (only-in :clan/shell escape-shell-token)
+  ;; v0.19-TODO: gerbil-poo (:clan/poo/cli) is not ported to v0.19 yet, so this script doesn't compile.
+  ;; It is not part of the library build (scripts/ is excluded by build.ss);
+  ;; the build.ss `docker` entry point that runs it won't work until gerbil-poo is ported.
   (only-in :clan/poo/cli make-options))
+
+;; Elements of list xs that are not in list ys, in the order of xs (formerly srfi-1 lset-difference).
+;; : (List X) <- (List X) (List X)
+(def (list-difference/equal xs ys)
+  (def h (make-hash-table)) ;; equal?-based, so this is O(n+m) rather than O(n*m)
+  (for-each (cut hash-put! h <> #t) ys)
+  (filter (lambda (x) (not (hash-key? h x))) xs))
 
 (set! application-name (lambda () "make-docker-image"))
 
@@ -61,7 +67,7 @@
 ;; Extract SHA256 digest from nixpkgs URL.
 ;; TODO: support local directory as well as remote tarball
 (define-memo-function (nixpkgs-digest (nixpkgs default-nixpkgs))
-  (sha256<-bytes (http-get-content nixpkgs)))
+  (sha256<-bytes (Request-content (http-get nixpkgs))))
 
 ;; A list of nixpkgs packages needed for convenience on the docker image
 ;; : (List String)
@@ -109,7 +115,7 @@
 ;; : Bytes32 <- Bytes
 (def (sha256<-bytes b (start 0) (end (u8vector-length b)))
   (unless (and (u8vector? b) (<= 0 start end (u8vector-length b))) (error 'sha256 b start end))
-  (def d (make-digest digest::sha256))
+  (def d (Digest::sha256))
   (digest-update! d b start end)
   (digest-final! d))
 
@@ -150,7 +156,7 @@
   (clobber-file
    (path-expand "Dockerfile" docker-directory)
    (lambda (port)
-     (fprintf port "FROM ~a\n" from)
+     (fprintf port "FROM %a\n" from)
      (for (c commands) (output-contents c port) (newline port))))
   (run-process/batch ["podman" "build"
                       (when/list tag ["--tag" tag])... docker-directory]))
@@ -192,11 +198,11 @@
                          "--mount" "type=tmpfs,dst=/tmp"
                          (append-map (match <> ([outside inside]
                                                 ["--mount"
-                                                 (format "type=bind,src=~a,dst=~a,ro=1"
+                                                 (format "type=bind,src=%a,dst=%a,ro=1"
                                                          outside inside)]))
                                      [[docker-directory "/tmp/docker"] mounts ...]) ...
                          from
-                         (format "/tmp/docker/~a.sh" build-name)])))
+                         (format "/tmp/docker/%a.sh" build-name)])))
       (run-process/batch ["podman" "wait" container])
       (run-process/batch ["podman" "commit"
                           "-f" "docker" ;; necessary when using podman, comment out when using docker
@@ -268,14 +274,14 @@
                  "-g \"Nix build user $i\" -S \"nixbld${i}\";"
                  "done"])
     ;; Initialize the nix environment from nix
-    (format "~a/bin/nix-env -i ~a" nix (space-join packages))))
+    (format "%a/bin/nix-env -i %a" nix (space-join packages))))
 
 ;; Return the nix store paths for the given expression;
 ;; also include the recursive dependencies if recursive? is true.
 ;; Assumes the packages have already been installed.
 (def (nix-paths nixpkgs: (nixpkgs default-nixpkgs) recursive?: (recursive? #f)
                 . package-expressions)
-  #;(unless (equal? nixpkgs "<nixpkgs>") (setenv "NIX_PATH" (format "nixpkgs=~a" nixpkgs)))
+  #;(unless (equal? nixpkgs "<nixpkgs>") (setenv "NIX_PATH" (format "nixpkgs=%a" nixpkgs)))
   (run-process
    coprocess: read-all-as-lines
    ["nix" "path-info"
@@ -352,7 +358,7 @@
   (def gerbil-paths (nix-paths nixpkgs: nixpkgs "gerbil-unstable"))
   (def gerbil-package-paths (nix-paths nixpkgs: nixpkgs "gerbilPackages-unstable"))
   (def dependency-paths
-    (lset-difference equal? all-paths (append gerbil-paths gerbil-package-paths)))
+    (list-difference/equal all-paths (append gerbil-paths gerbil-package-paths)))
   ;; 3. Create successive images
   (def mukn/nix (make-nix-image nixpkgs))
   (def mukn/dependencies (build-nix-image mukn/nix "mukn/dependencies"
@@ -406,7 +412,7 @@
                                    containers ...]))))
   (def all (run-process coprocess: read-all-as-lines
                         ["podman" "container" "ls" "-a" "--format" "{{.Names}}"]))
-  (def bad (lset-difference equal? all good))
+  (def bad (list-difference/equal all good))
   (unless (null? bad)
     (run-process/batch check-status: #f ["podman" "container" "kill" bad ...])
     (run-process/batch check-status: #f ["podman" "container" "rm" bad ...])))

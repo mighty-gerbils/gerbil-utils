@@ -4,19 +4,42 @@
 (export #t)
 
 (import
-  (only-in :gerbil/gambit random-real thread-mailbox-extract-and-rewind
-           thread-group->thread-list thread-group->thread-group-list)
-  (only-in :std/format eprintf)
-  (only-in :std/actor <- -> -->? with-result !ok !error defmessage !shutdown shutdown!
-           @ping @shutdown @unexpected ShutdownError)
-  (only-in :std/error deferror-class check-argument dump-stack-trace! with-exception-stack-trace)
-  (only-in :std/misc/completion make-completion completion-post! completion-wait!)
-  (only-in :std/misc/list with-list-builder)
-  (only-in :std/misc/repr repr)
-  (only-in :std/sugar defrule while try catch finally)
+  ;; NB: random-real, thread-group->thread-list, thread-group->thread-group-list, while, try,
+  ;; catch, finally, defrule, dump-stack-trace!, with-exception-stack-trace are in the v0.19 prelude.
+  ;; NB: v0.19 :std/actor is message-envelope based: -> takes a Peer (e.g. (LocalActor thread))
+  ;; and a protocol string; messages are structs (!OK, !Error, !Shutdown, !Ping); <- clauses
+  ;; must be under a protocol: spec. Using whole-module import since its macros expand to
+  ;; bindings that only-in would hide (see README).
+  :std/actor
+  (only-in :std/error deferror-class check-argument)
+  (only-in :std/sync/completion make-completion completion-post! completion-wait!) ;; was :std/misc/completion
+  (only-in :std/list/list-builder with-list-builder) ;; was :std/misc/list
+  (only-in ./repr repr) ;; was :std/misc/repr, vendored into clan for v0.19
   (only-in ./base nest)
   (only-in ./error abort! eprintlnf log-error)
   (only-in ./exception thunk-with-logged-exceptions))
+
+;; Protocol for the messages specific to this module.
+(def proto:clan/concurrency "/clan/concurrency/v0")
+
+;; Shut down an actor thread using the v0.19 std actor control protocol, without waiting for a reply.
+(def (send-shutdown! thread)
+  (-> (LocalActor thread) (!Shutdown) proto:/actor/control))
+
+;; Result of a computation that raised: unlike std's (!Error message), which only holds a string,
+;; this holds the exception object itself, so it can be re-raised locally.
+(defstruct (!Raised !Result) (exception))
+
+;; Extract the value of a result, re-raising the exception (or erroring on the message) on failure.
+(def (result-value result)
+  (match result
+    ((!OK value) value)
+    ((!Raised exception) (raise exception))
+    ((!Error message) (error message))))
+
+;; Log unexpected actor messages, as called by v0.19's @unexpected.
+(def (log-unexpected-message what source: (source #f) message: (message #f) protocol: (protocol #f))
+  (eprintlnf "%a from %s: %s (protocol %s)" what source message protocol))
 
 ;;; Protocol for process shutdown: periodically check for the (shutdown?) flag,
 ;; so you can shutdown gracefully after having received a signal,
@@ -62,7 +85,7 @@
 
 (def (shutdown-subprocess subprocess)
   (unregister-subprocess subprocess)
-  (-> subprocess (!shutdown)))
+  (send-shutdown! subprocess))
 
 (def (shutdown-all-subprocesses)
   (for-each shutdown-subprocess (hash-keys (current-subprocesses))))
@@ -81,25 +104,35 @@
 ;; Same principle as Java's "synchronized", C#'s "lock".
 ;; We use an actor because it's simple in Gerbil.
 ;; We could have gone lower level and used a lock. Maybe to do later?
-(defmessage !apply (arguments))
+(defstruct !Apply (arguments))
 
+;; Evaluate body into a result: (!OK value) or (!Raised exception)
 (defrule (begin/result body ...)
-  (with-catch (cut !error <>) (lambda () (!ok (begin body ...)))))
+  (with-catch (cut !Raised <>) (lambda () (!OK (begin body ...)))))
 
 (def (applicable-actor fun)
   (let/cc exit
     (let loop ()
-      (<- ((!apply arguments)
-           (-->? (begin/result (apply fun arguments))))
+      (<- protocol: proto:clan/concurrency
+          ((!Apply arguments)
+           ;; NB: -->? only evaluates its argument if a reply is expected, so compute first.
+           (let (result (begin/result (apply fun arguments)))
+             (-->? result)))
+          protocol: proto:/actor/control
           ,(@ping)
-          ,(@shutdown exit)
-          ,(@unexpected eprintlnf))
+          ,(@shutdown (exit (void)))
+          ,(@unexpected log-unexpected-message))
       (loop))))
 
+;; NB: like in v0.18, this sends the request without waiting for a reply, so the wrapper
+;; returns (void) rather than the result of fun, unlike sequentialize/mutex.
+;; (In v0.18, fun was actually never called, since -->? didn't evaluate its argument.)
+;; TODO: use ->> and result-value to return the result? but ->> has a reply timeout
+;; (default 5s) that would make long calls fail.
 ;; TODO: does this leak resources when this wrapper is garbage collected but maybe not the actor?
 (def (sequentialize/actor name fun)
-  (let ((actor (spawn/name/logged name (lambda () (applicable-actor fun)))))
-    (lambda arguments (-> actor (!apply arguments)))))
+  (let ((actor (LocalActor (spawn/name/logged name (lambda () (applicable-actor fun))))))
+    (lambda arguments (-> actor (!Apply arguments) proto:clan/concurrency))))
 
 ;; vyzo: this is a version of sequentialize that uses a plain mutex
 ;; + much more efficient
@@ -132,30 +165,34 @@
 ;; A <- (List (Tuple Any (A <- (Bool <-))))
 (def (race/list task-list)
   (apply values
-    (with-result
+    (result-value
      (thread-join!
       (spawn
        (lambda ()
-         (def referee (current-thread))
+         (def referee (LocalActor (current-thread)))
          (def done? #f)
          (def (shutdown?) done?)
          (def process<-fun
            (nest (match <>) ([name fun])
                  (spawn/name name) (lambda ())
-                 (-> referee) (begin/result) (values->list)
+                 ((cut -> referee <> proto:clan/concurrency)) (begin/result) (values->list)
                  (fun shutdown?)))
          (def subprocesses (map process<-fun task-list))
          (def (shutdown!)
            (set! done? #t)
-           (for-each (cut -> <> (!shutdown)) subprocesses))
+           (for-each send-shutdown! subprocesses))
+         ;; NB: the first task to finish sends its result (!OK [values ...]) or (!Raised exn)
+         ;; to the referee. (The v0.18 code waited for a !apply message that was never sent.)
          (if (null? subprocesses)
-           (!ok [(void)])
-           (<- ((!apply arguments)
+           (!OK [(void)])
+           (<- protocol: proto:clan/concurrency
+               ((? !Result? result)
                 (shutdown!)
-                (!ok arguments))
-               (!shutdown
+                result)
+               protocol: proto:/actor/control
+               ((!Shutdown)
                 (shutdown!)
-                (!error (ShutdownError "shutdown" irritants: [])))))))))))
+                (!Raised (ShutdownError "shutdown" irritants: [])))))))))))
 
 ;; Parallel version of map
 (def (parallel-map f . ls)
@@ -196,7 +233,7 @@
   (unhandled-actor-exception-hook-set! dump-stack-trace!)
   (try
    (call-with-stack-trace-dumping thunk)
-   (catch (exn) (abort! 42 "Caught exception ~a" (repr exn)))))
+   (catch (exn) (abort! 42 "Caught exception %a" (repr exn)))))
 
 (defrules without-interaction ()
   ((_ body ...) (call-without-interaction (lambda () body ...))))
@@ -252,7 +289,7 @@
        (let* ((retry-window (min retry-window max-window))
               (sleep-duration (* (random-real) retry-window)))
          (when logging
-           (logging "Sleeping %f seconds before to retry %r" sleep-duration description))
+           (logging "Sleeping %f seconds before to retry %s" sleep-duration description))
          (thread-sleep! sleep-duration)
          (retry/function retry-window: (* 2 retry-window)
                          max-window: max-window

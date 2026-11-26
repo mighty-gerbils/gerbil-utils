@@ -1,9 +1,9 @@
 (export #t)
 
 (import
-  :std/misc/string
-  :std/misc/ports
-  :std/misc/process)
+  (only-in :std/string/misc string-trim-eol)
+  (only-in :std/misc/ports read-all-as-string)
+  (only-in :std/misc/process run-process))
 
 (def (nix-path package)
   (string-trim-eol

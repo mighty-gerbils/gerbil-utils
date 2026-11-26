@@ -1,8 +1,5 @@
  (import
-  (only-in :std/error deferror-class raise/context exception-context)
-  (only-in :std/sugar defrule with-id))
-
-(import :std/misc/ports)
+  (only-in :std/error deferror-class raise/context exception-context))
 
 (export PrivateDataError PrivateDataError? defprivate-struct new-struct-functions)
 
@@ -22,15 +19,16 @@
 
 (defrule (new-struct-functions name (slots ...))
   (let ()
-    (defstruct name (slots ...))
-    (with-id name ((name? #'name "?")
-                   (make-name "make-" #'name))
+    ;; v0.19 structs are transparent by default (printing all slots); private data must not be.
+    (defstruct name (slots ...) transparent: #f)
+    (with-id ((name? name name "?")
+              (make-name name "make-" name))
       (def (call-with-name fun x) (with ((name slots ...) x) (fun slots ...)))
       (values make-name call-with-name name?))))
 
 (defrule (defprivate-struct name (slots ...))
-  (with-id name ((name? #'name "?")
-                 (with-name "with-" #'name))
+  (with-id ((name? name name "?")
+            (with-name name "with-" name))
     (define-values (name call-with-name name?) (new-struct-functions name (slots ...)))
     (def (call-with-private fun x where (msg ""))
       (call-with-private-data where x msg (cut call-with-name fun x)))

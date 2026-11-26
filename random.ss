@@ -4,11 +4,10 @@
 (export #t)
 
 (import
-  (only-in :gerbil/gambit random-source-randomize! default-random-source)
-  (only-in :std/misc/list-builder with-list-builder)
-  (only-in :std/misc/number decrement! uint-length-in-u8)
-  (only-in :std/misc/bytes u8vector->uint)
-  (only-in :std/crypto/etc random-bytes)
+  (only-in :std/list/list-builder with-list-builder)
+  (only-in :std/number/misc decrement! uint-length-in-u8)
+  (only-in :std/vector/u8vector u8vector->uint)
+  (only-in :std/crypto/random random-bytes)
   (only-in ./base nest λ))
 
 ;; cryptographically random integers

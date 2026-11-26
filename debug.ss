@@ -2,15 +2,14 @@
 ;;;; Debugging utilities
 
 (export #t (import: :std/debug/DBG))
-(export pr prn repr) ;; reexport from std/misc/repr
+(export pr prn repr) ;; reexport from clan/repr (was :std/misc/repr, vendored into clan for v0.19)
 
 (import
-  (for-syntax ./syntax :std/misc/repr)
-  :gerbil/gambit
+  (for-syntax ./syntax)
   :std/format
   :std/debug/DBG
-  :std/misc/repr
-  :std/sugar
+  (only-in :std/error ignore-errors) ;; was :std/sugar. NB: used for effect only: v0.19 returns #!void on error.
+  (only-in ./repr pr prn repr display-separated)
   ./base ./concurrency)
 
 ;;; Tracing function -- alternative to the trace and untrace functions from gambit, that
@@ -36,7 +35,7 @@
   (parameterize ((trace-counter (+ 1 counter)))
     (display-separated
      args port
-     prefix: (format ">>> ~d (~a" counter name)
+     prefix: (format ">>> %d (%a" counter name)
      separate-prefix?: #t
      suffix: ")\n"
      display-element: pr)
@@ -44,7 +43,7 @@
     (def vs (values->list (apply f args)))
     (display-separated
      args port
-     prefix: (format "<<< ~d (~a" counter name)
+     prefix: (format "<<< %d (%a" counter name)
      separate-prefix?: #t
      suffix: ")\n"
      display-element: pr)
@@ -77,6 +76,9 @@
   (void))
 
 ;;; Tracing threads
+;; TODO: Gambit (as used by v0.19) has no ##thread-send-hook any more (grep finds none in
+;; src/gambit/lib), so thread-send-trace sets an unused global and traces nothing.
+;; Find a replacement hook, or drop this facility.
 
 (def traced-threads (make-hash-table))
 (def (thread-send-trace-hook dst msg)

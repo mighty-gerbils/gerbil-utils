@@ -1,7 +1,7 @@
 (export matrix-test)
 
 (import
-  :std/format :std/sugar :std/test
+  :std/format :std/test
   ../matrix)
 
 (def matrix-test

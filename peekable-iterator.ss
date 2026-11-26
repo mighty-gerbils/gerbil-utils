@@ -1,114 +1,153 @@
 ;; -*- Gerbil -*-
 ;; Variant of std/iter where you can peek at the current value in the iterator.
+;;
+;; A peekable-iterator wraps a v0.19 :std/iter Iterator and caches one element ahead.
+;; It itself implements the Iterator interface, so it can be used directly in `for` loops
+;; (iteration resumes from the peeked element, if any).
+;; As per v0.19 :std/iter, the end of iteration is marked by #!eof.
+;;
+;; TODO: v0.19 :std/iter has no finalization protocol (the old iter-fini! is gone):
+;; fini! only marks the peekable-iterator as ended and drops its reference to the
+;; underlying iterator; resources held by that iterator are not released early.
+;; TODO: :peekable-iter used to be an extensible generic (via :std/generic);
+;; it is now a plain function that accepts whatever :std/iter's `iter` accepts
+;; (Iterator, Iterable, lists, vectors, hash tables, procedures as coroutines),
+;; plus strings and input ports, which v0.19 `iter` no longer handles.
+;; To make a new type peekable, implement Iterable or Iterator for it.
 
 (export
   keep-raising
-  peekable-iterator :peekable-iter
+  peekable-iterator peekable-iterator? make-peekable-iterator :peekable-iter
   peekable-iterator-end? peekable-iterator-peek peekable-iterator-next! peekable-iterator-fini!
   end? peek next! fini!)
 
 (import
-  :gerbil/gambit
-  :std/coroutine
-  :std/generic
-  :std/hash-table
+  :std/error
+  :std/interface
   :std/iter
-  :std/sugar
   ./base)
 
 ;; Keep raising
 (def (keep-raising e) (λ _ (while #t (raise e))))
 
-;; status can be #f (no current value cached), 'value (value cached), 'exception (exception cached), 'end (reached the end already)
-(defstruct peekable-iterator (iterator current status)
+;; status can be #f (no current value cached), 'value (value cached),
+;; 'exception (exception cached), 'end (reached the end already)
+(defstruct peekable-iterator ((iterator :- Iterator) current (status :- :symbol))
   constructor: :init! final: #t)
+
+(def empty-iterator (in-list []))
 
 (defmethod {:init! peekable-iterator}
   (lambda (self iterator (current #f) (status #f))
-    (struct-instance-init! self iterator current status)))
+    (set! self.iterator (iter iterator))
+    (set! self.current current)
+    (set! self.status status)))
 
-(defmethod (:iter (pi peekable-iterator))
-  (case (&peekable-iterator-status pi)
-    ((#f) (&peekable-iterator-iterator pi))
-    ((end) (:iter '()))
-    ((exception) (in-coroutine (keep-raising (&peekable-iterator-current pi))))
-    ((value) (in-coroutine (λ () (yield (&peekable-iterator-current pi))
-                              (for (val (&peekable-iterator-iterator pi)) (yield val)))))))
+;; Iterator over the characters of a string
+(defstruct string-iterator ((string :- :string) (cursor :- :fixnum))
+  final: #t)
 
-(defgeneric :peekable-iter)
-(defmethod (:peekable-iter (pi peekable-iterator)) pi)
-(defmethod (:peekable-iter (it iterator)) (make-peekable-iterator it))
-(defmethod (:peekable-iter (obj :pair)) (make-peekable-iterator (:iter obj)))
-(defmethod (:peekable-iter (obj :null)) (make-peekable-iterator (:iter obj)))
-(defmethod (:peekable-iter (obj :vector)) (make-peekable-iterator (:iter obj)))
-(defmethod (:peekable-iter (obj :string)) (make-peekable-iterator (:iter obj)))
-(defmethod (:peekable-iter (obj HashTable)) (make-peekable-iterator (:iter obj)))
-(defmethod (:peekable-iter (obj :procedure)) (make-peekable-iterator (:iter obj)))
-(defmethod (:peekable-iter (obj :port)) (make-peekable-iterator (:iter obj)))
-(defmethod (:peekable-iter (obj :object)) (make-peekable-iterator (:iter obj)))
+(implement Iterator string-iterator
+  (next!
+   (lambda (self)
+     (let (cursor self.cursor)
+       (if (fx< cursor (string-length self.string))
+         (begin (set! self.cursor (fx+ cursor 1))
+                (string-ref self.string cursor))
+         #!eof)))))
 
-(def (peekable-iterator-fill-cache pi)
-  (let ((it (&peekable-iterator-iterator pi)))
-    (try
-     (let ((next (iter-next! it)))
-       (set! (&peekable-iterator-current pi) next)
-       (if (eq? next iter-end)
-         (begin
-           (set! (&peekable-iterator-status pi) 'end)
-           (iter-fini! it))
-         (set! (&peekable-iterator-status pi) 'value)))
-     (catch (e)
-       (set! (&peekable-iterator-current pi) e)
-       (set! (&peekable-iterator-status pi) 'exception)
-       (iter-fini! it)))))
+;; Iterator over the objects `read` from an input port
+(defstruct input-port-iterator ((port :- :port))
+  final: #t)
 
-(def (peekable-iterator-ensure-cache-filled pi)
-  (unless (&peekable-iterator-status pi)
+(implement Iterator input-port-iterator
+  (next!
+   (lambda (self) (read self.port)))) ;; read returns #!eof at the end
+
+(def (:peekable-iter obj) => peekable-iterator
+  (cond
+   ((peekable-iterator? obj) obj)
+   ((string? obj) (make-peekable-iterator (Iterator (string-iterator obj 0))))
+   ((input-port? obj) (make-peekable-iterator (Iterator (input-port-iterator obj))))
+   (else (make-peekable-iterator (iter obj)))))
+
+(def (peekable-iterator-fill-cache (pi : peekable-iterator)) => :void
+  (try
+   (let (next (Iterator-next! pi.iterator))
+     (set! pi.current next)
+     (if (eof-object? next)
+       (begin
+         (set! pi.status 'end)
+         (set! pi.iterator empty-iterator))
+       (set! pi.status 'value)))
+   (catch (e)
+     (set! pi.current e)
+     (set! pi.status 'exception)
+     (set! pi.iterator empty-iterator)))
+  (void))
+
+(def (peekable-iterator-ensure-cache-filled (pi : peekable-iterator)) => :void
+  (unless pi.status
     (peekable-iterator-fill-cache pi)))
 
-(def (read-cache status current)
+(def (read-cache status current default)
   (case status
-    ((end) iter-end)
+    ((end) default)
     ((value) current)
     ((exception) (raise current))))
 
-(def (peekable-iterator-read-cache pi)
-  (read-cache (&peekable-iterator-status pi) (&peekable-iterator-current pi)))
-
-(def (peekable-iterator-end? pi)
+(def (peekable-iterator-end? (pi : peekable-iterator)) => :boolean
   (peekable-iterator-ensure-cache-filled pi)
-  (eq? (&peekable-iterator-status pi) 'end))
+  (eq? pi.status 'end))
 
-(def (peekable-iterator-peek pi (default iter-end))
+(def (peekable-iterator-peek (pi : peekable-iterator) (default #!eof))
   (peekable-iterator-ensure-cache-filled pi)
-  (peekable-iterator-read-cache pi))
+  (read-cache pi.status pi.current default))
 
-(def (peekable-iterator-next! pi (default iter-end))
+(def (peekable-iterator-next! (pi : peekable-iterator) (default #!eof))
   (peekable-iterator-ensure-cache-filled pi)
-  (let ((status (&peekable-iterator-status pi))
-        (current (&peekable-iterator-current pi)))
+  (let ((status pi.status)
+        (current pi.current))
     (when (eq? status 'value) ;; 'end and 'exception stick, 'value doesn't
-      (set! (&peekable-iterator-status pi) #f))
-    (read-cache status current)))
+      (set! pi.status #f))
+    (read-cache status current default)))
 
-(def (peekable-iterator-fini! pi)
-  (case (&peekable-iterator-status pi)
+(def (peekable-iterator-fini! (pi : peekable-iterator)) => :void
+  (case pi.status
     ((#f value)
-     (set! (&peekable-iterator-status pi) 'end)
-     (iter-fini! (&peekable-iterator-iterator pi)))
-    ((exception end) (void))))
+     (set! pi.status 'end)
+     (set! pi.current #!eof)
+     (set! pi.iterator empty-iterator))
+    ((exception end) (void)))
+  (void))
 
-(defgeneric peek)
-(defmethod (peek (pi peekable-iterator)) (peekable-iterator-peek pi))
+;; A peekable-iterator is itself an Iterator, resuming from the peeked element if any.
+(implement Iterator peekable-iterator
+  (next! (lambda (self) (peekable-iterator-next! self))))
 
-(defgeneric end?)
-(defmethod (end? (it iterator)) (iter-end? it))
-(defmethod (end? (pi peekable-iterator)) (peekable-iterator-end? pi))
+;; Generic accessors: work on peekable-iterators; next! and fini! also on plain Iterators.
+;; peek and end? need a peekable-iterator, since peeking into a plain Iterator
+;; would lose the element (wrap it with :peekable-iter first).
+(def (peek it (default #!eof))
+  (if (peekable-iterator? it)
+    (peekable-iterator-peek it default)
+    (raise-bad-argument peek "peekable-iterator" it)))
 
-(defgeneric next!)
-(defmethod (next! (it iterator)) (iter-next! it))
-(defmethod (next! (pi peekable-iterator)) (peekable-iterator-next! pi))
+(def (end? it) => :boolean
+  (if (peekable-iterator? it)
+    (peekable-iterator-end? it)
+    (raise-bad-argument end? "peekable-iterator" it)))
 
-(defgeneric fini!)
-(defmethod (fini! (it iterator)) (iter-fini! it))
-(defmethod (fini! (pi peekable-iterator)) (peekable-iterator-fini! pi))
+(def (next! it (default #!eof))
+  (cond
+   ((peekable-iterator? it) (peekable-iterator-next! it default))
+   ((Iterator? it) (let (v (Iterator-next! it)) (if (eof-object? v) default v)))
+   ((try-Iterator it) => (lambda (i) (let (v (Iterator-next! i)) (if (eof-object? v) default v))))
+   (else (raise-bad-argument next! "Iterator" it))))
+
+(def (fini! it) => :void
+  (cond
+   ((peekable-iterator? it) (peekable-iterator-fini! it))
+   ;; v0.19 Iterators have no finalizer: nothing to do.
+   ((or (Iterator? it) (try-Iterator it)) (void))
+   (else (raise-bad-argument fini! "Iterator" it))))

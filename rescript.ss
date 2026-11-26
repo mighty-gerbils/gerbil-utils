@@ -4,30 +4,36 @@
 
 (export #t)
 
-(import :std/iter (only-in :std/misc/func always) :std/misc/hash :std/srfi/13 :std/sugar
-        :clan/base :clan/ports)
+(import (only-in :std/func always) ;; was :std/misc/func
+        (only-in :std/hash/misc hash-ref/default) ;; was :std/misc/hash
+        (only-in :std/string/misc string-reverse) ;; was :std/srfi/13
+        (only-in :std/misc/ports with-output) ;; was re-exported by clan/ports
+        ./base)
+;; NB: with-id (was :std/sugar) is in the v0.19 prelude, with a different syntax.
+;; NB: v0.19 :std/iter can't iterate over strings, so we use string-for-each instead of for.
 
 (def (make-script-table original translated reverse?: (reverse? #f))
   (def h (hash))
-  (for ((x original)
-        (y translated))
-    (hash-put! h x y)
-    (when reverse?
-      (hash-put! h y x)))
+  (string-for-each
+   (lambda (x y)
+     (hash-put! h x y)
+     (when reverse?
+       (hash-put! h y x)))
+   original translated)
   h)
 
 (defrules define-script-translation ()
   ((x name original translated) (define-script-translation name original translated #f))
   ((x name original translated reverse?)
-   (with-id x ((table #'name "-table")
-             (process-char #'name "-character"))
+   (with-id ((table name name "-table")
+             (process-char name name "-character"))
      (begin
        (def table (make-script-table original translated reverse?: reverse?))
        (def (process-char c error?: (error? #f))
          (hash-ref/default table c
                            (if error? (cut error "Cannot process char" 'process-char c) (always c))))
        (def (name s error?: (error? #f))
-         (def t (with-output (o #f) (for (c s) (display (process-char c error?: error?) o))))
+         (def t (with-output (o #f) (string-for-each (lambda (c) (display (process-char c error?: error?) o)) s)))
          (if reverse? (string-reverse t) t))))))
 
 (define-script-translation superscriptize

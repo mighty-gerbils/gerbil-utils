@@ -2,14 +2,14 @@
 (export #t)
 
 (import
-  :std/iter :std/misc/list :std/misc/number :std/sort :std/srfi/1 :std/test
-  ../base ../generator ../list ../random ../roman ../stateful-avl-map)
+  :std/iter :std/list/list :std/list/list-builder :std/number/misc :std/test
+  ../base ../generator ../list ../random ../roman ../sort ../stateful-avl-map)
 
 ;; NB: these functions assume no repeated / shadowed keys in alist-s, which is the case in these tests.
 (def N number-comparer)
 (def (sort-alist alist) (sort alist (comparing-key test: < key: car)))
 (def (make-alist n (fun number->string))
-  (for/collect (i (in-iota n 1)) (cons i (fun i))))
+  (for/collect (i (in-range 1 (+ n 1))) (cons i (fun i))))
 (def (alist-equal? x y) (equal? (sort-alist x) (sort-alist y)))
 (def (alist<- l) (alist<-avl-map l))
 (def (<-alist l) (avl-map<-alist N l))
@@ -22,7 +22,8 @@
 (def *al-1* (shuffle-list *alist-100-decimal*))
 (def *al-2* (filter (compose even? car) *alist-100-decimal*))
 (def *al-3* (filter (λ (x) (< (string-length (cdr x)) 5)) *alist-100-roman*))
-(def *al-5* (delete-duplicates (append *al-2* *al-3*) (comparing-key key: car)))
+;; Keep the earliest of the elements with equal? keys.
+(def *al-5* (delete-duplicates/hash (append *al-2* *al-3*) key: car from-end?: #t))
 
 (def stateful-avl-map-test
   (test-suite "test suite for clan/stateful-avl-map"

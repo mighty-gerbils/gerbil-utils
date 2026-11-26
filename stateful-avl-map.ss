@@ -5,12 +5,14 @@
 (export #t)
 
 (import
-  :std/iter :std/misc/list :std/misc/repr :std/sugar :std/values
-  ./base ./generator)
+  :std/list/list :std/list/list-builder :std/values
+  ./base ./generator ./repr ./sugar)
 
 ;; NB: this field order makes the representation naturally sorted.
+;; transparent: #f keeps the v0.18 behavior (opaque struct; printing via the :pr method below).
 (defstruct avl-map
-  (left height key value right))
+  (left height key value right)
+  transparent: #f)
 
 (def (avl-map-empty? node) ;; NB: only the top-level node can be empty; empty children are #f
   (or (not node) (zero? (avl-map-height node))))

@@ -7,8 +7,7 @@
 (export #t)
 
 (import
-  :std/misc/path
-  :std/sugar
+  (only-in :std/string/path subpath)
   ./base ./config ./filesystem ./shell)
 
 (def application-name (values (lambda () "gerbil")))

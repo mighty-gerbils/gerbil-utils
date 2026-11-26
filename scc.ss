@@ -1,37 +1,43 @@
-;; Strongly-Connected Components
-;; Using Dijkstra's path-based strong component algorithm
+(export strongly-connected-components)
 
-(export #t)
-(import
-  :std/misc/list
-  :std/misc/number)
-
-;; https://en.wikipedia.org/wiki/Path-based_strong_component_algorithm
-;; (List A) <- 
+;; Partition the vertices reachable from starts. arcs returns a list of successors.
+;; Components are returned sinks first: for an edge between components, the
+;; target precedes the source. Order within a component is unspecified.
 (def (strongly-connected-components starts arcs)
-  #|
-  (let* ((preorder (hash))
-         (visited (hash))
-         (queue starts)
-         (S '())
-         (P '())
-         (C 0))
-    (def (consider-vertex vertex)
-      (unless (hash-key? visited vertex)
-        xxx))
-    (for-each consider-vertex starts)
-    S))
+  (def state (make-hash-table)) ; absent, active preorder number, or 'done
+  (def next 0)
+  (def active '()) ; discovered vertices awaiting assignment
+  (def roots '())  ; preorder numbers of candidate component roots, newest first
+  (def components '())
 
-    (let loop ()
-      (match queue
-        ([v . qr]
-         (unless (hash-get preorder v)
-           (hash-put! preorder v (post-increment! C))
-           (push! v S) (push! v P)
-           ((cut for-each <> (arcs v))
-            (lambda (w)
-              (cond ((hash-get preorder w) =>
-                     (lambda (p) xxx))
-                    (else (push! c queue))
-|#
-  (void))
+  ;; Dijkstra's path-based algorithm. An edge to an active vertex merges
+  ;; all candidate components opened since that vertex was discovered.
+  (def (visit v)
+    (let ((index next) (base active))
+      (set! next (+ next 1))
+      (hash-put! state v index)
+      (set! active (cons v active))
+      (set! roots (cons index roots))
+      (for-each
+       (lambda (w)
+         (let (seen (hash-ref state w #f))
+           (cond
+            ((not seen) (visit w))
+            ((number? seen)
+             (let merge ()
+               (when (> (car roots) seen)
+                 (set! roots (cdr roots))
+                 (merge)))))))
+       (arcs v))
+      (when (= index (car roots))
+        (set! roots (cdr roots))
+        (let pop ((members '()))
+          (if (eq? active base)
+            (set! components (cons members components))
+            (let (w (car active))
+              (set! active (cdr active))
+              (hash-put! state w 'done)
+              (pop (cons w members))))))))
+
+  (for-each (lambda (v) (unless (hash-key? state v) (visit v))) starts)
+  (reverse components))

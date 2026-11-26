@@ -8,10 +8,10 @@
 (export #t)
 (import
   :std/io
-  (only-in :std/srfi/13 string-index)
-  (only-in :std/text/char-set def-codepoint codepoint-ascii-alphanumeric?
-           char-strict-whitespace?)
-  (only-in :std/misc/number increment! decrement!)
+  ;; NB: string-index (was :std/srfi/13) is in the v0.19 prelude.
+  (only-in :std/text/parser/char-set def-codepoint codepoint-ascii-alphanumeric?
+           char-strict-whitespace?) ;; was :std/text/char-set
+  (only-in :std/number/misc increment! decrement!) ;; was :std/misc/number
   ./base)
 
 (def-codepoint (ascii-punctuation? c)

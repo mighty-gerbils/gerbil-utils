@@ -20,34 +20,38 @@
   call-limiter-loop)
 
 (import
+  ;; NB: v0.19 :std/actor is message-envelope based, see concurrency.ss.
   :std/actor
-  :std/cli/getopt
+  (only-in :std/cli/getopt optional-argument)
   :std/cli/multicall
   :std/format
-  :std/logger
-  :std/misc/list
-  :std/misc/number
-  :std/misc/pqueue
-  :std/sort
-  :std/srfi/1
-  :std/srfi/19
-  :std/sugar
+  (only-in :std/list/list push!) ;; was :std/misc/list
+  (only-in :std/number/misc integer-part increment! decrement! make-counter) ;; was :std/misc/number
+  (only-in :std/struct/pqueue make-PQueue pqueue-empty? pqueue-peek pqueue-pop! pqueue-push!) ;; was :std/misc/pqueue
+  (only-in ./sort sort) ;; was :std/sort, vendored into clan for v0.19
   ./base
-  ./concurrency
+  (only-in ./concurrency log-unexpected-message)
   ./error
+  (only-in ./exception string<-exception)
   ./timestamp)
-
-(deflogger clan)
+;; NB: :std/srfi/1, :std/srfi/19, :std/sugar imports were unneeded (or are in the v0.19 prelude).
+;; NB: dropped the unused (deflogger clan) and its :std/logger import (gone in v0.19).
 
 ;;; Some infrastructure for call limiters:
 
-(defmessage !get-ticket (param)) ;; ticket <- param
-(defmessage !return-ticket (ticket)) ;; <- ticket
+(def proto:clan/call-limiter "/clan/call-limiter/v0")
+(defstruct !GetTicket (param)) ;; ticket <- param
+(defstruct !ReturnTicket (ticket)) ;; <- ticket
+
+;; v0.19 actors are addressed by Peer; accept a plain thread too.
+(def (limiter-peer server)
+  (if (thread? server) (LocalActor server) server))
 
 ;; Given an call-limiter actor, a limiter-dependent parameter and a thunk,
 ;; execute the thunk while holding a ticket reserved from the call-limiter with given parameter.
 (def (call-limiter server param fun . args)
-  (let ((ticket (with-result (->> server (!get-ticket param)))))
+  (let ((ticket (with-result (->> (limiter-peer server) (!GetTicket param) proto:clan/call-limiter)
+                             (lambda (what) (error "call-limiter error" what server param)))))
     (match ticket
       (['sleep nanoseconds]
        ;; Sleep and retry after some time
@@ -56,7 +60,7 @@
       (['ticket _ _ _]
        (try
         (apply fun args)
-        (finally (-> server (!return-ticket ticket)))))
+        (finally (-> (limiter-peer server) (!ReturnTicket ticket) proto:clan/call-limiter))))
       (_ (error "call-limiter mismatch" ticket server param fun args)))))
 
 ;; Given a limiter function, a name and some arguments,
@@ -66,24 +70,34 @@
 (def (call-limiter-loop name . options)
   (defvalues (update-timestamp get-ticket return-ticket)
     (apply make-limiter name: name now: (current-tai-timestamp) options))
-  (register-actor! name)
+  ;; v0.19-TODO: (register-actor! name) registered the actor with the v0.18 actor server so that
+  ;; remote processes could reach it. v0.19 has an ActorHost interface (host.register! name) but no
+  ;; concrete host implementation yet.
   (let/cc exit
     (while #t
-      (<- ((!get-ticket param)
+      (<- protocol: proto:clan/call-limiter
+          ((!GetTicket param)
            (try
             (let ((now (current-tai-timestamp)))
               (update-timestamp now)
-              (--> (!ok (get-ticket now param))))
+              (--> (!OK (get-ticket now param))))
             (catch (e)
               (log-error "request error" e)
-              (--> (!error (error-message e))))))
-          ((!return-ticket ticket)
+              ;; NB: v0.19's !Error requires a string message.
+              (--> (!Error (let (m (error-message e)) (if (string? m) m (string<-exception e))))))))
+          ((!ReturnTicket ticket)
            (let ((now (current-tai-timestamp)))
              (update-timestamp now)
              (return-ticket now ticket)))
+          protocol: proto:/actor/control
           ,(@ping)
-          ,(@shutdown exit)
-          ,(@unexpected eprintlnf)))))
+          ,(@shutdown (exit (void)))
+          ,(@unexpected log-unexpected-message)))))
+
+;; v0.19-TODO: connect-to-server! from the v0.18 actor server is gone; v0.19 has no concrete
+;; ActorHost yet to look up a remote actor by name (host.lookup).
+(def (connect-to-limiter-server name)
+  (error "call-limiter: limiter server not supported yet in v0.19" name))
 
 (def +limiter-server-address+ (values "/tmp/limiter-server.sock"))
 
@@ -104,7 +118,7 @@
      (push! ['name limiter-actor] registered-limiters)
      (def (limiter-end-point)
        (if (use-limiter-server)
-         (connect-to-server! 'name)
+         (connect-to-limiter-server 'name)
          (limiter-actor)))
      (def (name param fun . args) (apply call-limiter (limiter-end-point) param fun args)))))
 
@@ -127,7 +141,7 @@
 (def (serve-limiters)
   (let ((sorted-limiters (sorted-limiters))
         (now (current-tai-timestamp)))
-    (printf "~a (~a) Serving the following limiters: ~a~%"
+    (printf "%a (%a) Serving the following limiters: %a\n"
             now (string<-tai-timestamp now)
             (string-join (map (compose symbol->string car) sorted-limiters) " "))
     (for-each thread-join! (spawn-limiters sorted-limiters))))
@@ -136,10 +150,13 @@
 (define-entry-point (run-limiter-server (address #f))
   (help: "Run the limiter server that enforces exchange access limits"
    getopt: [(optional-argument 'address help: "socket address on which to listen")])
-  (current-actor-server (start-actor-server!
-                         addresses:
-                         [(or address [unix: "localhost" +limiter-server-address+])]))
-  (serve-limiters))
+  ;; v0.19-TODO: the v0.18 actor server (start-actor-server!, current-actor-server) is gone;
+  ;; v0.19 has no concrete ActorHost yet to serve the limiters to other processes.
+  ;; (current-actor-server (start-actor-server!
+  ;;                        addresses:
+  ;;                        [(or address [unix: "localhost" +limiter-server-address+])]))
+  ;; (serve-limiters)
+  (error "run-limiter-server: limiter server not supported yet in v0.19" address))
 
 ;; Given a number of tokens that regenerate only every given period,
 ;; make sure that every call waits enough before it is issued,
@@ -157,8 +174,8 @@
   (def available-tokens max-tokens) ;; known to be available for use
   (def ticket-counter (make-counter 0)) ;; incremented every time a new ticket is issued
   (def outstanding-tickets (make-hash-table)) ;; : (Map [tokens: Integer timestamp: Integer] <- number: Integer)
-  (def ticket-timeouts (make-pqueue car < max-tokens)) ;; : (PQueue [timestamp: Integer number: Integer tokens: Integer])
-  (def token-respawns (make-pqueue car < max-tokens)) ;; : (PQueue [timestamp: Integer tokens: Integer])
+  (def ticket-timeouts (make-PQueue car < max-tokens)) ;; : (PQueue [timestamp: Integer number: Integer tokens: Integer])
+  (def token-respawns (make-PQueue car < max-tokens)) ;; : (PQueue [timestamp: Integer tokens: Integer])
 
   (def (update-timestamp now)
     (let loop () ;; First, handle tickets that timeout
@@ -172,7 +189,7 @@
                (when found
                  (unless (equal? ticket found)
                    (error "ticket mismatch" name number ticket found))
-                 (eprintlnf "~a ticket expired: ~s" name ticket)
+                 (eprintlnf "%a ticket expired: %s" name ticket)
                  (return-ticket timestamp ['ticket number tokens timestamp])))
              (loop)))
           (bogus (error "ticket-timeouts mismatch" name bogus)))))
@@ -215,7 +232,7 @@
          (cond
           ((not found)
            (if (<= timestamp now)
-             (eprintlnf "~a ticket returned after it expired: ~s" name ticket)
+             (eprintlnf "%a ticket returned after it expired: %s" name ticket)
              (error "~a ticket returned but not found (double return?): ~s" name ticket)))
           ((not (equal? [tokens timestamp] found))
            (error "~a ticket returned but doesn't match!: ~s vs ~s" name ticket found))

@@ -11,9 +11,7 @@
   )
 
 (import
-  :gerbil/gambit
-  :std/error
-  :std/sugar
+  ;; os-exception? os-exception-code no-such-file-or-directory-exception? try: in the v0.19 prelude
   ;; :std/os/error ; for commented out make-temporary-file
   ./base ./random)
 

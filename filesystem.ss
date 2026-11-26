@@ -4,12 +4,10 @@
 (export #t)
 
 (import
-  :gerbil/gambit
-  :std/misc/list
-  :std/misc/path
-  :std/pregexp
-  :std/srfi/1
-  :std/sugar
+  (only-in :std/error ignore-errors)
+  (only-in :std/list/list for-each! reduce)
+  (only-in :std/list/list-builder with-list-builder)
+  (only-in :std/text/pregexp pregexp-match)
   ./base
   ./io
   ./list)
@@ -30,7 +28,7 @@
   (eq? 'directory (file-info-type (file-info path follow-symlinks?))))
 
 (def (path-is-executable-file? x)
-  (ignore-errors
+  (ignore-errors => #f ;; v0.19 ignore-errors otherwise returns #!void on error
    (def i (file-info x))
    (and (eq? 'regular (file-info-type i))
         (not (zero? (bitwise-and #o111 (file-info-mode i)))))))
@@ -57,7 +55,7 @@
 
   (def (walk path)
     (visit path)
-    (when (and (ignore-errors (path-is-directory? path follow-symlinks?))
+    (when (and (ignore-errors => #f (path-is-directory? path follow-symlinks?))
                (recurse? path))
       (for-each!
        (directory-files path)

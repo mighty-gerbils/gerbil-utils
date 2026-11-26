@@ -4,7 +4,7 @@
 (export #t)
 
 (import
-  :std/misc/hash
+  (only-in :std/hash/misc hash-ensure-ref) ;; was :std/misc/hash
   ./base ./assert)
 
 ;; The basic helper for computing with a memoized function as specified by the info structure

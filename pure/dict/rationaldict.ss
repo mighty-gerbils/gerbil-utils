@@ -20,7 +20,7 @@
         repr-sexpr->rationaldict)
 
 (import :std/iter
-        :std/misc/repr
+        ../../repr
         (prefix-in ./rationaldict-unwrapped bare-))
 
 (defstruct rationaldict (unwrapped))
