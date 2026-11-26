@@ -28,6 +28,12 @@
 (def stateful-avl-map-test
   (test-suite "test suite for clan/stateful-avl-map"
 
+    (test-case "singleton with a false payload survives the next insertion"
+      (def m (avl-map-singleton 2 #f))
+      (check (avl-map-empty? m) => #f)
+      (check (call-with-values (lambda () (avl-map-lookup N m 2)) list) => [#f #t])
+      (avl-map-put! N m 1 'first)
+      (check (alist<-avl-map m) => '((1 . first) (2 . #f))))
     (test-case "empty"
       (check-predicate (alist<- (make-empty-avl-map)) null?)
       (check-predicate (<-alist '()) avl-map-empty?))

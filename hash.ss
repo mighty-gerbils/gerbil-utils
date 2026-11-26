@@ -20,7 +20,7 @@
 
 (def (count-hash<-vector
       from start: (start 0) end: (end (vector-length from)) to: (to (make-hash-table)))
-  (invert-hash<-vector/fold from start: start end: end to: to nil: 0 cons: 1+))
+  (invert-hash<-vector/fold from start: start end: end to: to nil: 0 cons: (lambda (_ count) (1+ count))))
 
 (def (sum<-hash-values hash)
   (hash-fold (lambda (_ v acc) (+ v acc)) 0 hash))
@@ -63,6 +63,6 @@
 (defrules specify-hash-table (equal? eqv? eq?)
   ((_ ()) (make-hash-table))
   ((_ equal?) (make-hash-table))
-  ((_ eqv?) (make-eqv-hash-table))
-  ((_ eq?) (make-eq-hash-table))
+  ((_ eqv?) (make-hash-table-eqv))
+  ((_ eq?) (make-hash-table-eq))
   ((_ expr) expr))

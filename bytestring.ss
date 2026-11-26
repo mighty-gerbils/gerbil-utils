@@ -3,7 +3,6 @@
 
 (import
   (only-in :std/error check-argument)
-  (only-in :std/list/list push!)
   :std/iter)
 
 (def (byte? x)
@@ -40,46 +39,27 @@
 
 (def buffer-length 65536)
 
-;; TODO: this looks broken: u8vector-value-index ignores start, and on a match
-;; it sets end instead of start. Write a test, then fix.
 (def (for-byte-lines port f)
-  (declare (fixnum) (not safe))
-  (let/cc return
-    (def buf (make-u8vector buffer-length 0))
-    (def other-bufs [])
-    (def (newbuf)
-      (set! buf (make-u8vector buffer-length 0)))
-    (def start 0)
-    (def end 0)
-    (def (fill-buf)
-      (set! start 0)
-      (set! end (read-u8vector buf port)))
-    (def (get-buf start end)
-      (if (and (zero? start) (= end buffer-length))
-        (begin0 buf (newbuf))
-        (subu8vector buf start end)))
-    (let loop ()
-      (when (>= start end)
-        (fill-buf)
-        (when (zero? end)
-          ;; Flush
-          (unless (null? other-bufs)
-            (f (apply u8vector-append (reverse other-bufs))))
-          (return)))
-      (cond
-       ((u8vector-value-index 10 buf) =>
-        (lambda (ix)
-          (def b (get-buf start ix))
-          (if (null? other-bufs)
-            (f b)
-            (begin
-              (f (apply u8vector-append (reverse (cons b other-bufs))))
-              (set! other-bufs '())))
-          (set! end (1+ ix))))
-       (else ;; Keep looking
-        (push! (get-buf start end) other-bufs)
-        (fill-buf)))
-      (loop))))
+  (def buf (make-u8vector buffer-length))
+  ;; Copy slices before refilling buf. Accumulate long lines in reverse order
+  ;; and concatenate just once, when their delimiter or EOF arrives.
+  (let read-chunk ((pieces []))
+    (let (end (read-u8vector buf port))
+      (if (zero? end)
+        (begin
+          (unless (null? pieces)
+            (f (apply u8vector-append (reverse pieces))))
+          (values))
+        (let scan ((start 0) (pieces pieces))
+          (cond
+           ((= start end) (read-chunk pieces))
+           ((u8vector-value-index 10 buf start end)
+            => (lambda (ix)
+                 (let (tail (subu8vector buf start ix))
+                   (f (if (null? pieces) tail
+                          (apply u8vector-append (reverse (cons tail pieces))))))
+                 (scan (1+ ix) [])))
+           (else (read-chunk (cons (subu8vector buf start end) pieces)))))))))
 
 (def (count-lines/u8vector u8vector start end)
   (declare (fixnum) (not safe))

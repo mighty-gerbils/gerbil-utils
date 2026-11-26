@@ -31,26 +31,34 @@
   (def mostcost 0) ;; most cost for an arc
   ;; We could be more precise by instead remembering the least cost
   ;; to a state *preceding* an active path, but that would require more bookkeeping.
+  (def (consider! cost path other forward?)
+    (let (total (+ cost (car other)))
+      (when (< total (car best))
+        (let (joined (append-reverse path (cdr other)))
+          (set! best [total :: (if forward? joined (reverse joined))])))))
+  ;; An exhausted frontier can reach a seed that the other queue has yet to pop.
+  (def (finish seeds table forward?)
+    (for (([cost state . path] seeds))
+      (let (other (hash-get table state))
+        (when other (consider! cost path other forward?))))
+    best)
   (def (search queue table -table arcs forward?)
     (with ([cost state . path] (pqueue-pop! queue))
       (cond
        ((hash-get table state) ;; previous path to that state
         => (lambda (prev) (assert! (<= (car prev) cost)))) ;; best-path first, so previous must be optimal
        ((hash-get -table state) ;; found a connection!
-        => (match <> ([c . p]
-                      (let (total (+ cost c))
-                        (when (< total (car best))
-                          ;;(DBG FOUND!: 'c cost '-c c 'p path '-p p forward?)
-                          (let (path (append-reverse path p)) ;; NB: state already in p
-                            (set! best [total :: (if forward? path (reverse path))])))))))
+        => (lambda (other) (consider! cost path other forward?)))
        (else
         (hash-put! table state [cost state . path])
         (for (([co . st] (arcs state)))
           (when (> co mostcost) (set! mostcost co))
           (pqueue-push! queue [(+ cost co) st state . path]))))))
   (let loop ()
-    (if (or (pqueue-empty? +q) (pqueue-empty? -q))
-      best
+    (cond
+     ((pqueue-empty? +q) (finish ends +t #f))
+     ((pqueue-empty? -q) (finish starts -t #t))
+     (else
       (let ((+best (car (pqueue-peek +q)))
             (-best (car (pqueue-peek -q))))
         (if (<= (car best) (- (+ +best -best) mostcost))
@@ -59,4 +67,4 @@
             (if (<= +best -best)
               (search +q +t -t +arcs #t)
               (search -q -t +t -arcs #f))
-            (loop)))))))
+            (loop))))))))

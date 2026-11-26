@@ -232,7 +232,7 @@
   (with-list-builder (c!) (avl-map-for-each! map c!)))
 
 (def (avl-map-singleton key value)
-  (make-avl-map #f 0 key value #f))
+  (make-avl-map #f 1 key value #f))
 
 ;; Print low-level representation.
 (defmethod {:pr avl-map}

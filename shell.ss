@@ -12,7 +12,9 @@
   (or (char-ascii-alphanumeric? x) (string-index "%+,-./:=@^_~" x)))
 
 (def (needs-shell-escape? token)
-  (not (string-every easy-shell-character? token)))
+  (or (zero? (string-length token))
+      (char=? (string-ref token 0) #\~)
+      (not (string-every easy-shell-character? token))))
 
 (def (escape-shell-token token)
   (if (needs-shell-escape? token)

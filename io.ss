@@ -101,13 +101,13 @@
       (cond
        ((>= x 192) (- x 256))
        ((> x 128) (let* ((l (- 192 x))
-                         (n (bitwise-ior (arithmetic-shift -1 l) (read-uint-u8vector l in))))
+                         (n (bitwise-ior (arithmetic-shift -1 (* 8 l)) (read-uint-u8vector l in))))
                     (assert! (< n -64))
                     (assert! (= l (uint-length-in-u8 n)))
                     n))
        (else ; (= x 128)
         (let* ((l (- (read-varint in)))
-               (n (bitwise-ior (arithmetic-shift -1 l) (read-uint-u8vector l in))))
+               (n (bitwise-ior (arithmetic-shift -1 (* 8 l)) (read-uint-u8vector l in))))
           (assert! (> l 63))
           (assert! (= l (uint-length-in-u8 n)))
           n))))))
@@ -115,16 +115,16 @@
 ;; : <- Int Out
 (def (write-varint n out)
   (if (negative? n)
-    (if (>= n -64) (write-u8 (bitwise-and 255) out)
-        (let ((l (uint-length-in-u8 n)))
-          (if (<= 63)
-            (begin
-              (write-u8 (- 192 l) out)
-              (write-uint-u8vector n l out))
-            (begin
-              (write-u8 128 out)
-              (write-varint (- l) out)
-              (write-uint-u8vector n l out)))))
+    (if (>= n -64)
+      (write-u8 (bitwise-and n 255) out)
+      (let (l (uint-length-in-u8 n))
+        (if (<= l 63)
+          (write-u8 (- 192 l) out)
+          (begin
+            (write-u8 128 out)
+            (write-varint (- l) out)))
+        ;; The prefix supplies the sign. Write the low l bytes as unsigned.
+        (write-uint-u8vector (+ n (arithmetic-shift 1 (* 8 l))) l out)))
     (if (<= n 63) (write-u8 n out)
         (let ((l (uint-length-in-u8 n)))
           (if (<= l 63)
