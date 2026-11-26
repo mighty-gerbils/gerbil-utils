@@ -7,6 +7,16 @@
 
 (def json-test
   (test-suite "test suite for clan/json"
+    (test-case "decoding a line is delayed and memoized"
+      (def calls 0)
+      (def result
+        (call-with-input-string "[false]\n"
+          (lambda (p)
+            (read-lazy-json-line p (lambda (x) (set! calls (1+ calls)) x)))))
+      (check calls => 0)
+      (check (force result) => [#f])
+      (check (force result) => [#f])
+      (check calls => 1))
     (test-case "json-object-ref, json-object-get"
       (check-equal? (json-object-ref (hash ("a" "apple") ("b" "banana")) "a") "apple")
       (check-equal? (json-object-ref (hash ("a" "apple") ("b" "banana")) 'a) "apple")

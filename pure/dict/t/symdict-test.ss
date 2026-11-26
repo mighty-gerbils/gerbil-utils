@@ -75,6 +75,10 @@
            (symdict->list (list->symdict '((a . 1) (b . 2) (c . 3))))
            '((a . 1) (b . 2) (c . 3)))
 
+    (check symdict=?
+           ((repr-sexpr->symdict string->number)
+            ((symdict->repr-sexpr number->string) (symdict ('half 1/2))))
+           (symdict ('half 1/2)))
     (check-equal? ((symdict->repr-sexpr values) (symdict ('a 10) ('b 20) ('c 30)))
                   '(symdict ('a 10) ('c 30) ('b 20)))
     (check symdict=?

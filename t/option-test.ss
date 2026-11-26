@@ -8,6 +8,10 @@
 
 (def option-test
   (test-suite "test suite for clan/option"
+    (test-case "present false suppresses the fallback"
+      (check (option? (some #f)) => #t)
+      (check (option-get/default (some #f) (lambda () (error "unexpected fallback"))) => #f)
+      (check (list<-option (some #f)) => [#f]))
     (test-case "test option-ref"
       (check-equal? (option-ref (some 1)) 1)
       (check-equal? (with-catch Error-message (cut option-ref #f)) "no value")
