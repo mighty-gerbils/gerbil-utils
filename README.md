@@ -31,6 +31,16 @@ $ ./build.ss
 If you are using NixOS or nixpkgs, see also the file `gerbil-nix-env.sh`
 for interactive development of Gerbil software.
 
+## Module reference
+
+Each page gives the import form and declarations for the module.
+
+- **Language and macros** — [base](base.md), [assert](assert.md), [autocurry](autocurry.md), [debug](debug.md), [error](error.md), [exception](exception.md), [failure](failure.md), [generic](generic.md), [maybe](maybe.md), [option](option.md), [orfalse](orfalse.md), [pred](pred.md), [private-data](private-data.md), [sugar](sugar.md), [syntax](syntax.md).
+- **Collections and algorithms** — [astar](astar.md), [bytes](bytes.md), [bytestring](bytestring.md), [coroutine](coroutine.md), [generator](generator.md), [hash](hash.md), [list](list.md), [matrix](matrix.md), [memo](memo.md), [order](order.md), [peekable-iterator](peekable-iterator.md), [pure/dict](pure/dict.md), [random](random.md), [scc](scc.md), [sort](sort.md), [stateful-avl-map](stateful-avl-map.md), [string](string.md).
+- **Text and data formats** — [diceware](diceware.md), [io](io.md), [json](json.md), [ports](ports.md), [repr](repr.md), [rescript](rescript.md), [roman](roman.md), [rpm-versioning](rpm-versioning.md), [scribble](scribble.md), [srfi/19](srfi/19.md), [subtitles](subtitles.md), [timestamp](timestamp.md).
+- **Files, processes and applications** — [call-limiter](call-limiter.md), [cli](cli.md), [concurrency](concurrency.md), [config](config.md), [ffi](ffi.md), [files](files.md), [filesystem](filesystem.md), [logger](logger.md), [net/tcp](net/tcp.md), [net/whois](net/whois.md), [otp](otp.md), [path-config](path-config.md), [shell](shell.md), [source](source.md), [temporary-files](temporary-files.md), [watch](watch.md).
+- **Build and test tooling** — [building](building.md), [git-fu](git-fu.md), [nix-fu](nix-fu.md), [testing](testing.md), [versioning](versioning.md).
+
 ## Contributing
 
 Contribution by all Gerbil hackers is welcome, as the current curator though,
@@ -47,7 +57,8 @@ When the APIs are stable, the functions and macros will be moved to the standard
 under the prefix `std/` instead of `clan/` --- though slightly different style standards may
 apply there, as vyzo is the curator and may have different tastes.
 
-That said, current version of `gerbil-utils` requires Gerbil v0.17 or later to work.
+The `gerbil-v0.19` branch targets Gerbil v0.19 with the new getopt, multicall,
+and OTP libraries.
 
 ## Testing
 
