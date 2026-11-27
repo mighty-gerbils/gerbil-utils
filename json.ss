@@ -5,7 +5,7 @@
 
 (import
   :std/encoding/json
-  (only-in :std/hash/misc hash-ref/default)
+  (only-in :std/hash/misc hash-ref/else)
   :std/list/walist
   ./files)
 
@@ -72,8 +72,8 @@
           (else        (string->symbol s))))
   (cond
     ((hash-table? j)
-     (hash-ref/default j k
-       (lambda () (hash-ref/default j (toggle k) d))))
+     (hash-ref/else j k
+       (lambda () (hash-ref/else j (toggle k) d))))
     ((AList? j)
      (let ((e (assoc k (walist->list j) json-key=?)))
        (if e (cdr e) (d))))

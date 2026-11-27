@@ -5,7 +5,7 @@
 (export #t)
 
 (import (only-in :std/func always) ;; was :std/misc/func
-        (only-in :std/hash/misc hash-ref/default) ;; was :std/misc/hash
+        (only-in :std/hash/misc hash-ref/else) ;; was :std/misc/hash
         (only-in :std/string/misc string-reverse) ;; was :std/srfi/13
         (only-in :std/misc/ports with-output) ;; was re-exported by clan/ports
         ./base)
@@ -30,7 +30,7 @@
      (begin
        (def table (make-script-table original translated reverse?: reverse?))
        (def (process-char c error?: (error? #f))
-         (hash-ref/default table c
+         (hash-ref/else table c
                            (if error? (cut error "Cannot process char" 'process-char c) (always c))))
        (def (name s error?: (error? #f))
          (def t (with-output (o #f) (string-for-each (lambda (c) (display (process-char c error?: error?) o)) s)))

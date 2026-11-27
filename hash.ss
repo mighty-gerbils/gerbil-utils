@@ -42,7 +42,7 @@
 
 (def (hash-removed hash key (default false))
   (let/cc return
-    (begin0 (hash-ref/default hash key (lambda () (return (default))))
+    (begin0 (hash-ref/else hash key (lambda () (return (default))))
       (hash-remove! hash key))))
 
 (def (hash-filter! hash pred)
