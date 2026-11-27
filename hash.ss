@@ -40,10 +40,11 @@
   (for-each (cut hash-put! h <> #t) list)
   h)
 
+;; TODO: use hash-ref/else from :std/hash/misc (single lookup) once the installed Gerbil has it.
 (def (hash-removed hash key (default false))
-  (let/cc return
-    (begin0 (hash-ref/else hash key (lambda () (return (default))))
-      (hash-remove! hash key))))
+  (if (hash-key? hash key)
+    (begin0 (hash-ref hash key) (hash-remove! hash key))
+    (default)))
 
 (def (hash-filter! hash pred)
   (hash-for-each (lambda (k v) (unless (pred k v) (hash-remove! hash k))) hash))

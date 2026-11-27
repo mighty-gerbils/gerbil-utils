@@ -4,9 +4,7 @@
 
 (export #t)
 
-(import (only-in :std/func always) ;; was :std/misc/func
-        (only-in :std/hash/misc hash-ref/else) ;; was :std/misc/hash
-        (only-in :std/string/misc string-reverse) ;; was :std/srfi/13
+(import (only-in :std/string/misc string-reverse) ;; was :std/srfi/13
         (only-in :std/misc/ports with-output) ;; was re-exported by clan/ports
         ./base)
 ;; NB: with-id (was :std/sugar) is in the v0.19 prelude, with a different syntax.
@@ -30,8 +28,9 @@
      (begin
        (def table (make-script-table original translated reverse?: reverse?))
        (def (process-char c error?: (error? #f))
-         (hash-ref/else table c
-                           (if error? (cut error "Cannot process char" 'process-char c) (always c))))
+         ;; TODO: use hash-ref/else from :std/hash/misc once the installed Gerbil has it.
+         (if (hash-key? table c) (hash-ref table c)
+             (if error? (error "Cannot process char" 'process-char c) c)))
        (def (name s error?: (error? #f))
          (def t (with-output (o #f) (string-for-each (lambda (c) (display (process-char c error?: error?) o)) s)))
          (if reverse? (string-reverse t) t))))))

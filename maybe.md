@@ -1,26 +1,25 @@
-# Optional values represented by void
+# Optional values represented by false
 
 ```scheme
 (import :clan/maybe)
 ```
 
-In this module `(void)` represents absence. A false value is present.
+Here `#f` means absent. Every other value, including zero and the empty list, is
+present. Use `(Some x)` from `:std/struct/option` to carry a present `#f`.
+This is the convention of the `(Maybe T)` type annotation of the Gerbil v0.19 prelude.
 
 ## Conversions
 
 ```scheme
-(Option<-Maybe x) => (Maybe some)
-(Maybe<-Option x) => :t
+(Option<-Maybe x) => (Maybe Some)
+(Maybe<-Option x) => (Maybe :t)
+(OrVoid<-Maybe x) => :t
 (list<-maybe x) => :list
 ```
 
-Convert to or from the lowercase `some` wrapper of `:clan/option`. A present void
-payload becomes indistinguishable from absence in the maybe representation.
-`list<-maybe` returns zero or one element.
-
-```scheme
-(list<-maybe #f) ;; => (#f)
-```
+For a present value, the results are `(Some x)`, `x`, and `[x]`. For absence they
+are `#f`, `(void)`, and `[]`. Converting a present void value to the `:clan/orvoid`
+representation loses that distinction.
 
 ## Accessors
 
@@ -30,10 +29,11 @@ payload becomes indistinguishable from absence in the maybe representation.
 (maybe-get/default x (default : :procedure := false)) => :t
 ```
 
-On absence, respectively raise an error, return the fallback value, or call the
-fallback thunk. Otherwise return the supplied value.
+Each accessor returns a present value directly. On absence, `maybe-ref` raises
+an error, `maybe-get` returns the fallback value, and `maybe-get/default`
+calls its zero-argument fallback.
 
-## Callbacks
+## Mapping and binding
 
 ```scheme
 (map/maybe (f : :procedure) x) => :t
@@ -41,14 +41,19 @@ fallback thunk. Otherwise return the supplied value.
 (for-each/maybe (f : :procedure) x)
 ```
 
-All three skip absent values. Map and bind return void for absence and the
-callback result for presence. Use `for-each/maybe` for effects.
+All three skip the callback for `#f`. Map and bind return `#f` in that case, or
+the result of `(f x)` for a present value. Use `for-each/maybe` for side
+effects.
 
 ## list-map/maybe
 
 ```scheme
-(list-map/maybe (f : :procedure) (items : :list)) => :t
+(list-map/maybe (f : :procedure) (items : :list)) => (Maybe :list)
 ```
 
-Collects results in input order. The first void result stops traversal and returns
-void. Empty input yields an empty list.
+Calls `f` from left to right and collects its results. The first false result
+stops traversal and returns `#f`. Empty input produces `[]`.
+
+```scheme
+(list-map/maybe string->number ["0" "4"]) ;; => (0 4)
+```

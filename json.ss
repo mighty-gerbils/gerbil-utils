@@ -5,7 +5,6 @@
 
 (import
   :std/encoding/json
-  (only-in :std/hash/misc hash-ref/else)
   :std/list/walist
   ./files)
 
@@ -72,8 +71,10 @@
           (else        (string->symbol s))))
   (cond
     ((hash-table? j)
-     (hash-ref/else j k
-       (lambda () (hash-ref/else j (toggle k) d))))
+     ;; TODO: use hash-ref/else from :std/hash/misc once the installed Gerbil has it.
+     (cond ((hash-key? j k) (hash-ref j k))
+           ((hash-key? j (toggle k)) (hash-ref j (toggle k)))
+           (else (d))))
     ((AList? j)
      (let ((e (assoc k (walist->list j) json-key=?)))
        (if e (cdr e) (d))))

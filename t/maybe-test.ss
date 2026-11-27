@@ -1,51 +1,38 @@
 (export maybe-test)
 
-(import
-  :std/test
-  :std/error
-  ./test-support
-  ../option ../maybe)
+(import :std/test ../maybe (only-in :std/struct/option Some))
 
 (def maybe-test
-  (test-suite "test suite for clan/maybe"
-    (test-case "test Option<-Maybe, Maybe<-Option"
-      (def t (match <> ([option maybe]
-                        (check-equal? option (Option<-Maybe maybe))
-                        (check-equal? maybe (Maybe<-Option option)))))
-      (for-each t [[(some 1) 1]
-                   [(some (some "foo")) (some "foo")]
-                   [#f (void)]
-                   [(some #f) #f]]))
-    (test-case "test maybe-ref"
-      (check-equal? (maybe-ref 1) 1)
-      (check-equal? (with-catch Error-message (cut maybe-ref (void))) "no value")
-      (check-equal? (maybe-ref (some 5)) (some 5)))
-    (test-case "test maybe-get"
-      (check-equal? (maybe-get 1) 1)
-      (check-equal? (maybe-get 1 42) 1)
-      (check-equal? (maybe-get (void)) #f)
-      (check-equal? (maybe-get (void) 42) 42)
-      (check-equal? (maybe-get (some 5)) (some 5)))
-    (test-case "test maybe-get/default"
-      (check-equal? (maybe-get/default 1) 1)
-      (check-equal? (maybe-get/default 1 true) 1)
-      (check-equal? (maybe-get/default (void)) #f)
-      (check-equal? (maybe-get/default (void) true) #t)
-      (check-equal? (maybe-get/default (some 5)) (some 5)))
-    (test-case "test map/maybe"
-      (check-equal? (map/maybe list 1) [1])
-      (check-equal? (map/maybe list (void)) (void))
-      (check-equal? (map/maybe list #f) [#f]))
-    (test-case "test list<-maybe"
-      (check-equal? (list<-maybe 1) [1])
-      (check-equal? (list<-maybe (void)) []))
-    (test-case "test list-map/maybe"
-      (check-equal? (list-map/maybe (cut map/maybe 1+ <>) [2 5 11 23]) [3 6 12 24])
-      (check-equal? (list-map/maybe (cut map/maybe 1+ <>) [2 5 (void) 11 23]) (void)))
-    (test-case "test bind/maybe"
-      (check-equal? (bind/maybe (void) 1+) (void))
-      (check-equal? (bind/maybe 3 1+) 4))
-    (test-case "test for-each/maybe"
-      (check-equal? (with-output-to-string (cut for-each/maybe display (void))) "")
-      (check-equal? (with-output-to-string (cut for-each/maybe display (* 6 7))) "42"))
-    ))
+  (test-suite "clan/maybe"
+    (test-case "conversions preserve present values"
+      (check (Option<-Maybe #f) => #f)
+      (check (Option<-Maybe []) => (Some []))
+      (check (OrVoid<-Maybe #f) => (void))
+      (check (OrVoid<-Maybe 0) => 0)
+      (check (list<-maybe #f) => [])
+      (check (list<-maybe []) => [[]]))
+    (test-case "Option<-Maybe and Maybe<-Option round-trip present values"
+      (check (Maybe<-Option #f) => #f)
+      (check (Maybe<-Option (Some 0)) => 0)
+      (check (Maybe<-Option (Option<-Maybe [])) => []))
+    (test-case "accessors and lazy callbacks"
+      (def (unexpected . args) (error "unexpected call" args))
+      (check-exception (maybe-ref #f) true)
+      (check (maybe-ref 0) => 0)
+      (check (maybe-get #f 42) => 42)
+      (check (maybe-get/default #f (lambda () 42)) => 42)
+      (check (maybe-get/default [] unexpected) => [])
+      (check (map/maybe unexpected #f) => #f)
+      (check (map/maybe 1+ 0) => 1)
+      (check (bind/maybe #f unexpected) => #f)
+      (check (bind/maybe 0 (lambda (_) #f)) => #f)
+      (def seen [])
+      (for-each/maybe unexpected #f)
+      (for-each/maybe (lambda (x) (set! seen (cons x seen))) 0)
+      (check seen => [0]))
+    (test-case "list traversal stops at the first false result"
+      (def seen [])
+      (check (list-map/maybe 1+ []) => [])
+      (check (list-map/maybe 1+ [1 2]) => [2 3])
+      (check (list-map/maybe (lambda (x) (set! seen (cons x seen)) x) [1 #f 2]) => #f)
+      (check seen => [#f 1]))))

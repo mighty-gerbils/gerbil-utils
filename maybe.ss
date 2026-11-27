@@ -1,37 +1,43 @@
 (export #t)
 
-(import ./option)
+(import :std/struct/option)
 
-;; (Maybe A) is a disjoint union (Union A Unit),
-;; where the "Unit" is a type containing a single element, the Scheme object #!void or (void),
-;; recognized by the predicate void?, which incidentally represents JSON null in std/text/json,
-;; and where A is a type that does *not* contain the unit element.
+;; (Maybe A) is a disjoint union (Union A (Exactly #f)),
+;; where A is a type that does *not* contain the false element #f.
+;; This is the same convention as the (Maybe A) type annotation of the Gerbil v0.19 prelude,
+;; and as the (maybe pred) contract predicate combinator.
 ;;
-;; Please use option.ss in case the type A is generic enough that it cannot be guaranteed
-;; not to contain the unit element
+;; Please use (Some x) from :std/struct/option in case the type A is generic enough that it cannot be guaranteed
+;; not to contain the false element.
 ;;
-;; The unit element is notably different from the Scheme empty list '() often called "null"
-;; and recognized by the predicate null?, as well as from the boolean false value #f.
+;; The false element #f is notably different from the Scheme empty list '() often called "null"
+;; and recognized by the predicate null?, as well as from the void element (void) aka #!void
+;; notably used in the Gerbil standard library to represent JSON null.
 ;;
-;; (Maybe A) is notably isomorphic to, but different from the type (OrFalse A) from ./orfalse,
-;; but neither is canonically isomorphic to (Option A) from ./option because of the treatment
-;; of the exceptional value, that is uniformly quoted by the Option but excluded by Maybe or OrFalse.
+;; (Maybe A) is notably isomorphic to, but different from, the type (OrVoid A) from ./orvoid,
+;; that uses (void) as the exceptional value, but neither is canonically isomorphic
+;; to (Option A) from :std/struct/option because of the treatment of the exceptional value,
+;; that is uniformly quoted by the Option but excluded by Maybe or OrVoid.
 
 (def (Option<-Maybe x)
-  (and (not (void? x)) (some x)))
+  (and x (Some x)))
 
 (def (Maybe<-Option x)
-  (option-get x (void)))
+  (option-ref x #f))
 
-(def (maybe-ref x) (if (void? x) (error "no value") x))
-(def (maybe-get x (default #f)) (if (void? x) default x))
-(def (maybe-get/default x (default false)) (if (void? x) (default) x))
-(def (map/maybe f x) (if (void? x) x (f x)))
-(def (list<-maybe x) (if (void? x) [] [x]))
+;; Only an isomorphism when A contains neither #f nor (void).
+(def (OrVoid<-Maybe x)
+  (or x (void)))
+
+(def (maybe-ref x) (or x (error "no value")))
+(def (maybe-get x (default #f)) (or x default))
+(def (maybe-get/default x (default false)) (or x (default)))
+(def (map/maybe f x) (and x (f x)))
+(def (list<-maybe x) (if x [x] []))
 (def (list-map/maybe f l) ;; : (Maybe (List B)) <- (Fun (Maybe B) <- A) (List A)
   (let loop ((a []) (l l))
     (match l
       ([] (reverse a))
-      ([h . t] (let (fh (f h)) (unless (void? fh) (loop (cons fh a) t)))))))
-(def (bind/maybe x f) (unless (void? x) (f x)))
-(def (for-each/maybe f x) (unless (void? x) (f x)))
+      ([h . t] (let (fh (f h)) (and fh (loop (cons fh a) t)))))))
+(def (bind/maybe x f) (and x (f x)))
+(def (for-each/maybe f x) (when x (f x)))

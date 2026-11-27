@@ -21,7 +21,7 @@
 (def (application-home-envvar) (envvar<- (application-name) '-home))
 
 ;; Default for application-source-directory below when the variable is undefined.
-;; : (OrFalse String)
+;; : (Maybe String)
 (def default-application-source-directory
   (values #f))
 
@@ -32,7 +32,7 @@
   (values (cut getenv (application-source-envvar) default-application-source-directory)))
 
 ;; Default for application-home-directory below when the variable is undefined.
-;; : (OrFalse String)
+;; : (Maybe String)
 (def default-application-home-directory
   (values #f))
 

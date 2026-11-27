@@ -4,7 +4,7 @@
 (import :clan/failure)
 ```
 
-Represent a successful computation as `(some value)` from `:clan/option`, and a
+Represent a successful computation as `(Some value)` from `:std/struct/option`, and a
 raised object as `(failure object)`.
 
 ## failure and result?

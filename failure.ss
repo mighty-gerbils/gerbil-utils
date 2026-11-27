@@ -6,7 +6,7 @@
 (import
   :std/error
   ./source
-  ./option)
+  :std/struct/option)
 
 (defclass (Failure Exception) (error) transparent: #t)
 (def failure? Failure?)
@@ -18,19 +18,19 @@
                 ((ctx . a) (syntax-error "failure takes one argument" (ctx . a)))
                 (_ failure)))
 
-;; A Result is (some x) or (failure e)
+;; A Result is (Some x) or (failure e)
 ;; (deftype (Result V E) (Or (Some V) (Failure E)))
 ;; : Bool <- Any
-(def (result? x) (or (some? x) (failure? x)))
+(def (result? x) (or (Some? x) (failure? x)))
 
 ;; : (Result A Err) <- (A <- Unit)
 (def (call/result thunk)
-  (with-catch failure (cut some (thunk))))
+  (with-catch failure (cut Some (thunk))))
 
 (defrule (with-result body ...) (call/result (lambda () body ...)))
 
 (def (run-result r)
   (match r
-    ((some r) r)
+    ((Some r) r)
     ((failure_ f) (raise f))
     (#f (raise (failure #f)))))

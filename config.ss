@@ -34,7 +34,7 @@
 
 ;; XDG basedir spec: "All paths set in these environment variables must be absolute. If an implementation encounters a relative path in any of these variables it should consider the path invalid and ignore it."
 ;; Return the content of an environment variable if it's an absolute path.
-;; : (OrFalse PathString) <- String
+;; : (Maybe PathString) <- String
 (def (getenv-absolute-path envvar)
   (def val (getenv envvar #f))
   (and (string? val) (path-absolute? val) val))
@@ -55,7 +55,7 @@
 ;; Given an environment variable name, extract the value as a list of absolute paths
 ;; into a list of the individual absolute paths (filtering out other values),
 ;; or #f if the variable in not defined.
-;; : (OrFalse (Listof PathString)) <- String
+;; : (Maybe (Listof PathString)) <- String
 (def (getenv-absolute-paths envvar)
   (def val (getenv envvar #f))
   (and (string? val) (filter path-absolute? (split-dirs val))))
